@@ -20,6 +20,13 @@ const KEY="bolsaworld_v2_state";
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||{cash:10000,holdings:{},alerts:[],history:[]};
 let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),market="Todos",trade=null;
 const $=id=>document.getElementById(id);
+const signalHost=$("signalCards");
+if(signalHost&&!$("allocationPlan")){
+ const planHost=document.createElement("div");
+ planHost.id="allocationPlan";
+ signalHost.insertAdjacentElement("afterend",planHost);
+}
+
 const money=(n,cur="€")=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":new Intl.NumberFormat("es-ES",{style:"currency",currency:cur==="€"?"EUR":"USD",maximumFractionDigits:2}).format(n);
 const fmt=(n,d=2)=>new Intl.NumberFormat("es-ES",{maximumFractionDigits:d}).format(n);
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
@@ -77,8 +84,70 @@ function render(){
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
  $("alertList").innerHTML=state.alerts.map(x=>`<div class="list-item"><div><b>${x.s}</b><small>${x.dir==="above"?"Por encima de":"Por debajo de"} ${fmt(x.price)} · ${x.hit?"Activada":"Pendiente"}</small></div><button data-delalert="${x.id}">Eliminar</button></div>`).join("")||`<div class="empty">Todavía no has creado alertas.</div>`;
  $("historyList").innerHTML=state.history.slice(0,30).map(x=>`<div class="list-item"><div><b>${x.title}</b><small>${x.detail}</small></div><small>${x.date}</small></div>`).join("")||`<div class="empty">Todavía no hay actividad.</div>`;
+ renderAllocationPlan();
+ const strategyCards=document.querySelectorAll("#strategy .strategy-stat");
+ const strategyValues=[money(REAL_BUDGET_EUR),money(REAL_BUDGET_EUR*CASH_RESERVE_RATE),money(REAL_BUDGET_EUR*(1-CASH_RESERVE_RATE)),"Varios meses"];
+ const strategyLabels=["CAPITAL DE REFERENCIA","RESERVA EN EFECTIVO (20 %)","PRESUPUESTO PARA OPORTUNIDADES (80 %)","HORIZONTE"];
+ strategyCards.forEach((card,i)=>{if(strategyLabels[i])card.querySelector("span").textContent=strategyLabels[i];if(strategyValues[i])card.querySelector("b").textContent=strategyValues[i];});
  const live=assets.filter(a=>["Supabase · Twelve Data","CoinGecko"].includes(a.source)&&Number.isFinite(a.p)).length;
  $("connection").textContent=live?`● Datos externos: ${live}/${assets.length} activos`:"● Esperando datos externos";
+}
+
+
+const REAL_BUDGET_EUR=1000;
+const CASH_RESERVE_RATE=0.20;
+function allocationPlan(){
+ const reserve=REAL_BUDGET_EUR*CASH_RESERVE_RATE;
+ const investable=REAL_BUDGET_EUR-reserve;
+ const opportunities=assets.filter(a=>a.m!=="Cripto"&&a.indicators?.signal==="buy"&&Number.isFinite(a.p))
+   .sort((a,b)=>(a.indicators.rsi||100)-(b.indicators.rsi||100));
+ const perAsset=opportunities.length?investable/opportunities.length:0;
+ return {reserve,investable,opportunities,perAsset};
+}
+function renderAllocationPlan(){
+ const host=$("allocationPlan");
+ if(!host)return;
+ const plan=allocationPlan();
+ host.innerHTML=`
+ <div class="strategy-callout" style="margin:18px 0">
+  <span class="pill">PRESUPUESTO REAL ORIENTATIVO · NO CONECTADO A TU BANCO</span>
+  <div class="strategy-grid" style="margin-top:14px">
+   <article class="strategy-stat"><span>CAPITAL DE REFERENCIA</span><b>${money(REAL_BUDGET_EUR)}</b></article>
+   <article class="strategy-stat"><span>RESERVA EN EFECTIVO (20 %)</span><b>${money(plan.reserve)}</b></article>
+   <article class="strategy-stat"><span>PARA OPORTUNIDADES (80 %)</span><b>${money(plan.investable)}</b></article>
+   <article class="strategy-stat"><span>OPORTUNIDADES DETECTADAS</span><b>${plan.opportunities.length}</b></article>
+  </div>
+  ${plan.opportunities.length?`
+   <p class="muted tiny">Reparto igualitario entre las señales de posible compra con datos suficientes. Importes orientativos en euros; no calculan unidades ni incluyen cambio de divisa, comisiones o spread.</p>
+   <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>SEÑAL</th><th>ASIGNACIÓN ORIENTATIVA</th></tr></thead><tbody>
+   ${plan.opportunities.map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td><span class="badge buy">POSIBLE COMPRA</span></td><td><b>${money(plan.perAsset)}</b></td></tr>`).join("")}
+   </tbody></table></div>`:`<p class="muted">Ahora mismo no hay señales de posible compra confirmadas con datos suficientes. Los ${money(plan.investable)} quedan sin asignar y los ${money(plan.reserve)} permanecen como reserva.</p>`}
+  <p class="tiny muted">La distribución es una simulación de presupuesto, no una orden ni una recomendación personalizada. Comprueba el activo, precio, divisa, costes y riesgo en Trade Republic antes de decidir.</p>
+  <button id="enableBuyNotifications" class="outline" type="button">Activar avisos de posibles compras</button>
+  <span id="notificationStatus" class="tiny muted">${("Notification" in window && Notification.permission==="granted")?"Avisos del navegador activados":("Notification" in window && Notification.permission==="denied")?"Avisos bloqueados en el navegador":"Los avisos del navegador requieren tu permiso"}</span>
+ </div>`;
+ const btn=$("enableBuyNotifications");
+ if(btn)btn.onclick=async()=>{
+  if(!("Notification" in window)){toast("Este navegador no admite notificaciones");return}
+  const permission=await Notification.requestPermission();
+  $("notificationStatus").textContent=permission==="granted"?"Avisos del navegador activados": "Permiso de notificaciones no concedido";
+  toast(permission==="granted"?"Avisos activados":"No se activaron los avisos");
+ };
+}
+function notifyBuySignals(){
+ const buys=assets.filter(a=>a.m!=="Cripto"&&a.indicators?.signal==="buy"&&Number.isFinite(a.p));
+ const today=new Date().toISOString().slice(0,10);
+ state.buyNotices=state.buyNotices||{};
+ buys.forEach(a=>{
+  if(state.buyNotices[a.s]===today)return;
+  state.buyNotices[a.s]=today;
+  const message=`${a.s}: posible compra según los indicadores. Precio de referencia ${money(a.p,a.cur)}. Comprueba la operación manualmente.`;
+  log("Aviso de posible compra",message);
+  if("Notification" in window && Notification.permission==="granted"){
+   try{new Notification(`BOLSA-WORLD · ${a.s}`,{body:message,tag:`buy-${a.s}-${today}`})}catch(e){}
+  }
+ });
+ save();
 }
 
 async function refresh(){
@@ -116,7 +185,7 @@ async function refresh(){
  }catch(error){coins.forEach(a=>a.error=error.message||"CoinGecko no disponible")}
  const actual=assets.filter(a=>Number.isFinite(a.p)&&["Supabase · Twelve Data","CoinGecko"].includes(a.source)).length;
  $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
- checkAlerts();render();toast(`${actual} activos con datos externos`);
+ checkAlerts();notifyBuySignals();render();toast(`${actual} activos con datos externos`);
 }
 function checkAlerts(){
  state.alerts.forEach(x=>{const a=find(x.s);if(a&&Number.isFinite(a.p)&&!x.hit&&((x.dir==="above"&&a.p>=x.price)||(x.dir==="below"&&a.p<=x.price))){x.hit=true;log("Alerta activada",`${a.s} alcanzó ${money(a.p,a.cur)}`);toast(`Alerta: ${a.s} alcanzó el objetivo`)}});
