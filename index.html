@@ -10,7 +10,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>ANÁLISIS · SIMULACIÓN</small></span></a>
-  <div class="top-actions"><span id="connection" class="pill">● Modo demostración</span><button id="settingsBtn" class="iconbtn" aria-label="Configuración">⚙</button></div>
+  <div class="top-actions"><span id="connection" class="pill">● Esperando datos externos</span><button id="settingsBtn" class="iconbtn" aria-label="Configuración">⚙</button></div>
 </header>
 <main class="wrap">
   <section class="hero">
@@ -28,7 +28,7 @@
     <div class="section-head"><div><p class="eyebrow">SEGUIMIENTO</p><h2>Mercados globales</h2></div><button id="refreshBtn" class="outline">↻ Actualizar</button></div>
     <div class="filters"><button class="filter active" data-market="Todos">Todos</button><button class="filter" data-market="España">España</button><button class="filter" data-market="Estados Unidos">EE. UU.</button><button class="filter" data-market="Europa">Europa</button><button class="filter" data-market="Cripto">Cripto</button></div>
     <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>MERCADO</th><th>PRECIO</th><th>CAMBIO</th><th>FUENTE</th><th></th></tr></thead><tbody id="marketRows"></tbody></table></div>
-    <p id="updated" class="tiny muted">Los precios solo aparecen cuando una fuente externa devuelve una cotización válida. «—» significa que no hay datos verificados.</p>
+    <p id="updated" class="tiny muted">Los precios aparecen cuando una fuente externa devuelve una cotización válida. «—» significa que no hay datos verificados.</p>
   </section>
   <section id="portfolioTab" class="panel">
     <div class="section-head"><div><p class="eyebrow">SIMULADOR</p><h2>Mi cartera</h2></div><button id="resetBtn" class="outline danger">Reiniciar simulación</button></div>
@@ -38,7 +38,7 @@
   <section id="signals" class="panel">
     <div class="section-head"><div><p class="eyebrow">ANÁLISIS TÉCNICO · RSI + MACD + SMA20</p><h2>Señales del mercado</h2></div><span class="pill">No son recomendaciones</span></div>
     <div id="signalCards" class="signal-grid"></div>
-    <p class="tiny muted">Análisis técnico orientativo con cierres diarios de Twelve Data: RSI(14), MACD(12,26,9) y SMA(20). Posible compra solo si coinciden los tres filtros alcistas; posible venta si coinciden los filtros bajistas. Si falta historial, no se muestra señal. No predice el futuro ni garantiza resultados.</p>
+    <p class="tiny muted">Análisis orientativo con cierres diarios: RSI(14), MACD(12,26,9) y SMA(20). No predice el futuro ni garantiza resultados.</p>
   </section>
   <section id="alerts" class="panel">
     <div class="section-head"><div><p class="eyebrow">AVISOS PERSONALIZADOS</p><h2>Mis alertas</h2></div></div>
@@ -49,7 +49,6 @@
     <div class="section-head"><div><p class="eyebrow">REGISTRO</p><h2>Actividad reciente</h2></div></div>
     <div id="historyList" class="list"></div>
   </section>
-
   <section id="strategy" class="panel">
     <div class="section-head"><div><p class="eyebrow">PLAN PERSONAL · 3–12 MESES</p><h2>Mi estrategia BOLSA-WORLD</h2></div><span class="pill">Riesgo moderado</span></div>
     <div class="strategy-grid">
@@ -58,11 +57,7 @@
       <article class="strategy-stat"><span>HORIZONTE</span><b>Varios meses</b></article>
       <article class="strategy-stat"><span>DISPONIBLE PLANIFICADO</span><b>50,00 €</b></article>
     </div>
-    <div class="strategy-callout">
-      <span class="pill warning">ESTADO ACTUAL: ESPERAR</span>
-      <h3>No hay una orden de compra validada</h3>
-      <p class="muted">Esta pantalla organiza tu plan. Solo se recomendará una entrada cuando haya cotización reciente, historial suficiente, indicadores confirmados y costes revisados. No ejecuta operaciones ni está conectada a Trade Republic.</p>
-    </div>
+    <div class="strategy-callout"><span class="pill warning">ESTADO ACTUAL: ESPERAR</span><h3>No hay una orden de compra validada</h3><p class="muted">Esta pantalla organiza tu plan. No ejecuta operaciones ni está conectada a Trade Republic.</p></div>
     <div class="section-head"><div><p class="eyebrow">LISTA DE VIGILANCIA</p><h2>Activos para analizar</h2></div></div>
     <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>QUÉ BUSCAMOS</th><th>ESTADO</th></tr></thead><tbody>
       <tr><td class="asset">ETF MSCI World<small>IE00B4L5Y983</small></td><td>Entrada escalonada y costes asumibles</td><td><span class="pill warning">Vigilar</span></td></tr>
@@ -71,19 +66,13 @@
       <tr><td class="asset">NVIDIA<small>NVDA</small></td><td>Evitar entradas por sobrecompra</td><td><span class="pill">Pendiente de análisis</span></td></tr>
     </tbody></table></div>
     <div class="section-head"><div><p class="eyebrow">REGLAS DE DECISIÓN</p><h2>Antes de recomendar comprar</h2></div></div>
-    <ul class="strategy-rules">
-      <li>Cotización reciente y fuente identificada; si faltan datos, no hay señal.</li>
-      <li>RSI, MACD y medias móviles alineados, con tendencia y volumen como confirmación.</li>
-      <li>Comprobar el coste total, diferencial y posibilidad de compra fraccionada en Trade Republic.</li>
-      <li>No comprar si las comisiones hacen desproporcionado el coste de una operación de 10 €.</li>
-      <li>Revisar semanalmente; el horizonte de varios meses no evita el riesgo de perder capital.</li>
-    </ul>
-    <div class="notice"><b>Nota sobre costes:</b> las compras puntuales pueden tener un coste externo de liquidación. Consulta siempre la pantalla de costes de Trade Republic antes de confirmar. BOLSA-WORLD no transmite órdenes ni garantiza rentabilidad.</div>
+    <ul class="strategy-rules"><li>Cotización reciente y fuente identificada; si faltan datos, no hay señal.</li><li>RSI, MACD y medias móviles alineados, con tendencia y volumen como confirmación.</li><li>Comprobar el coste total, diferencial y posibilidad de compra fraccionada.</li><li>No comprar si los costes hacen desproporcionada la operación.</li><li>Revisar semanalmente; el horizonte de varios meses no elimina el riesgo de pérdida.</li></ul>
+    <div class="notice"><b>Nota:</b> BOLSA-WORLD no transmite órdenes ni garantiza rentabilidad. Las operaciones de esta web son simuladas.</div>
   </section>
   <footer><span>🌎 BOLSA WORLD V2</span><span>Simulación · No ejecuta operaciones reales</span></footer>
 </main>
 <div id="tradeModal" class="modal hidden"><div class="modal-card"><button class="close" id="closeTrade">×</button><p class="eyebrow">OPERACIÓN SIMULADA</p><h2 id="tradeTitle">Comprar activo</h2><p id="tradeQuote" class="muted"></p><label>Unidades<input id="tradeUnits" type="number" min="0.000001" step="any" value="1"></label><p class="trade-total">Total estimado <b id="tradeTotal">—</b></p><div class="modal-actions"><button id="confirmTrade" class="primary">Confirmar</button><button id="cancelTrade" class="outline">Cancelar</button></div></div></div>
-<div id="settingsModal" class="modal hidden"><div class="modal-card settings-card"><button class="close" id="closeSettings">×</button><p class="eyebrow">CONFIGURACIÓN</p><h2>Fuentes de datos</h2><p class="muted">Puedes añadir una clave personal de Twelve Data. Se guarda únicamente en este navegador. Comprueba los permisos y condiciones de visualización de tu plan antes de publicar datos a terceros.</p><label>Clave API de Twelve Data<input id="apiKey" type="password" placeholder="Introduce tu API key"></label><div class="settings-actions"><button id="saveSettings" class="primary">Guardar clave</button><button id="removeKey" class="outline">Quitar clave</button></div><div class="notice"><b>Datos verificados:</b> las acciones consultan Twelve Data y las criptomonedas CoinGecko. Si una fuente no devuelve un precio válido, se muestra «—» y se desactivan las operaciones virtuales para ese activo. No se inventan precios de sustitución.</div><p class="tiny muted">La clave se guarda en localStorage, no en GitHub. Para una versión pública multiusuario recomendamos moverla a un backend protegido.</p></div></div>
+<div id="settingsModal" class="modal hidden"><div class="modal-card settings-card"><button class="close" id="closeSettings">×</button><p class="eyebrow">CONFIGURACIÓN</p><h2>Conexión de datos protegida</h2><p class="muted">BOLSA-WORLD consulta Twelve Data a través de una función de Supabase. La clave privada TWELVE_DATA_API_KEY permanece guardada en los secretos de Supabase y no se introduce ni se guarda en este navegador.</p><div class="notice"><b>Privacidad:</b> la clave pública de Supabase que utiliza la web no permite acceder como administrador. Nunca publiques la clave secreta de Twelve Data ni la clave service_role.</div><div class="settings-actions"><button id="closeSettingsInfo" class="primary">Entendido</button></div></div></div>
 <div id="toast" class="toast"></div>
 <script src="app.js"></script>
 </body></html>
