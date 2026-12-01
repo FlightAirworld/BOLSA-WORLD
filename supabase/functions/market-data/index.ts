@@ -1,5 +1,7 @@
 // BOLSA-WORLD: proxy seguro de Twelve Data.
-// La clave TWELVE_DATA_API_KEY permanece en los secretos de Supabase.
+// La clave TWELVE_DATA_API_KEY permanece exclusivamente en los secretos de Supabase.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -7,9 +9,12 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-const ALLOWED_SYMBOLS = new Set([
-  "SAN", "IBE", "ITX", "AAPL", "NVDA", "MSFT", "ASML", "SAP", "AIR",
-]);
+const SYMBOLS: Record<string, string> = {
+  AAPL: "AAPL",
+  NVDA: "NVDA",
+  MSFT: "MSFT",
+  IWDA: "IWDA:AMS",
+};
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -28,7 +33,7 @@ Deno.serve(async (req: Request) => {
     const symbols = [...new Set(requested
       .filter((s: unknown): s is string => typeof s === "string")
       .map((s: string) => s.trim().toUpperCase())
-      .filter((s: string) => ALLOWED_SYMBOLS.has(s)))].slice(0, 8);
+      .filter((s: string) => Object.hasOwn(SYMBOLS, s)))].slice(0, 4);
 
     if (!symbols.length) {
       return new Response(JSON.stringify({ error: "No hay símbolos válidos" }), { status: 400, headers: corsHeaders });
@@ -37,7 +42,7 @@ Deno.serve(async (req: Request) => {
     const results: Record<string, unknown> = {};
     for (const symbol of symbols) {
       const url = new URL("https://api.twelvedata.com/time_series");
-      url.searchParams.set("symbol", symbol);
+      url.searchParams.set("symbol", SYMBOLS[symbol]);
       url.searchParams.set("interval", "1day");
       url.searchParams.set("outputsize", "100");
       url.searchParams.set("apikey", apiKey);
