@@ -77,14 +77,15 @@ function render(){
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
  $("alertList").innerHTML=state.alerts.map(x=>`<div class="list-item"><div><b>${x.s}</b><small>${x.dir==="above"?"Por encima de":"Por debajo de"} ${fmt(x.price)} · ${x.hit?"Activada":"Pendiente"}</small></div><button data-delalert="${x.id}">Eliminar</button></div>`).join("")||`<div class="empty">Todavía no has creado alertas.</div>`;
  $("historyList").innerHTML=state.history.slice(0,30).map(x=>`<div class="list-item"><div><b>${x.title}</b><small>${x.detail}</small></div><small>${x.date}</small></div>`).join("")||`<div class="empty">Todavía no hay actividad.</div>`;
- const live=assets.filter(a=>["Supabase · Twelve Data","CoinGecko"].includes(a.source)&&Number.isFinite(a.p)).length;
+ const live=assets.filter(a=>LIVE_SOURCES.includes(a.source)&&Number.isFinite(a.p)).length;
  $("connection").textContent=live?`● Datos externos: ${live}/${assets.length} activos`:"● Esperando datos externos";
 }
 
+const LIVE_SOURCES=["Yahoo Finance","Supabase · Twelve Data","CoinGecko"];
 const MARKET_CACHE_KEY="bolsaworld_market_cache_v1";
 const MARKET_SYMBOLS=["AAPL","NVDA","MSFT","IWDA","SAN","IBE","ITX","ASML","SAP","AIR"];
 
-function applyMarketResults(results){
+function applyMarketResults(results,source="Supabase · Twelve Data"){
  for(const [symbol,result] of Object.entries(results||{})){
   const asset=find(symbol);if(!asset)continue;
   if(!result?.ok||!Array.isArray(result.values)){asset.error=result?.error||"Datos no disponibles";continue}
@@ -93,7 +94,7 @@ function applyMarketResults(results){
   const price=closes.at(-1),previous=closes.at(-2),ind=calculateIndicators(closes);
   if(!ind){asset.error="No se pudieron calcular los indicadores";continue}
   asset.p=price;asset.c=previous>0?((price-previous)/previous)*100:null;asset.indicators=ind;
-  asset.source="Supabase · Twelve Data";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");asset.error=null;
+  asset.source=source;if(result.currency==="EUR")asset.cur="€";else if(result.currency==="USD")asset.cur="$";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");asset.error=null;
  }
 }
 
@@ -108,10 +109,35 @@ async function requestMarketBatch(symbols){
  return data.results||{};
 }
 
+async function requestYahooBatch(symbols){
+ const response=await fetch(`${SUPABASE_URL}/functions/v1/market-data-yahoo`,{
+  method:"POST",
+  headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
+  body:JSON.stringify({symbols})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||`Yahoo proxy HTTP ${response.status}`);
+ if(!data.results)throw new Error("Respuesta vacía del proxy");
+ return data.results;
+}
+
+const lastSignals={};
+function notifyBuySignals(){
+ assets.forEach(a=>{
+  const sig=a.indicators&&Number.isFinite(a.p)?a.indicators.signal:null;
+  if(!sig)return;
+  const prev=lastSignals[a.s];lastSignals[a.s]=sig;
+  if(prev&&prev!==sig&&(sig==="buy"||sig==="sell")){
+   const label=sig==="buy"?"posible compra":"posible venta";
+   toast(`Señal: ${label} en ${a.s}`);log("Nueva señal",`${a.s} · ${label}`);
+  }
+ });
+}
+
 function finishMarketRefresh(){
- const actual=assets.filter(a=>Number.isFinite(a.p)&&["Supabase · Twelve Data","CoinGecko"].includes(a.source)).length;
+ const actual=assets.filter(a=>Number.isFinite(a.p)&&LIVE_SOURCES.includes(a.source)).length;
  $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
- checkAlerts();notifyBuySignals();render();
+ try{checkAlerts();notifyBuySignals()}catch(e){console.error(e)}finally{render()}
 }
 
 const MARKET_BATCH_SIZE=4;
@@ -139,23 +165,31 @@ async function refresh(){
  if(marketRefreshTimer){clearTimeout(marketRefreshTimer);marketRefreshTimer=null;}
  try{
   await refreshCoinPrices();
-  const start=marketBatchIndex;
-  const batch=MARKET_SYMBOLS.slice(start,start+MARKET_BATCH_SIZE);
-  marketCurrentBatch=batch;
-  marketBatchIndex=(start+MARKET_BATCH_SIZE)%MARKET_SYMBOLS.length;
-  $("updated").textContent=`Actualizando ${batch.join(", ")}… El resto se actualizará por turnos cada minuto.`;
-  render();
-  const results=await requestMarketBatch(batch);
-  applyMarketResults(results);
+  let results,source,batch;
+  try{
+   batch=MARKET_SYMBOLS;marketCurrentBatch=batch;
+   $("updated").textContent="Actualizando cotizaciones…";render();
+   results=await requestYahooBatch(batch);source="Yahoo Finance";
+  }catch(yahooError){
+   console.warn("Yahoo no disponible, usando Twelve Data:",yahooError.message);
+   const start=marketBatchIndex;
+   batch=MARKET_SYMBOLS.slice(start,start+MARKET_BATCH_SIZE);
+   marketCurrentBatch=batch;
+   marketBatchIndex=(start+MARKET_BATCH_SIZE)%MARKET_SYMBOLS.length;
+   $("updated").textContent=`Actualizando ${batch.join(", ")}… El resto se actualizará por turnos cada minuto.`;
+   render();
+   results=await requestMarketBatch(batch);source="Supabase · Twelve Data";
+  }
+  applyMarketResults(results,source);
   let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
   cache.results={...(cache.results||{}),...results};
   cache.updatedAt=Date.now();
   cache.lastBatch=batch;
-  localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
+  try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache))}catch{}
   finishMarketRefresh();
   $("updated").textContent+=` Próxima actualización automática en ${Math.round(MARKET_REFRESH_INTERVAL/1000)} segundos.`;
  }catch(error){
-  marketCurrentBatch.forEach(symbol=>{const a=find(symbol);if(a)a.error=error.message||"Error de conexión"});
+  marketCurrentBatch.forEach(symbol=>{const a=find(symbol);if(a&&!a.updatedAt)a.error=error.message||"Error de conexión"});
   finishMarketRefresh();
   $("updated").textContent=`No se pudo actualizar este grupo: ${error.message||"error de conexión"}. Se reintentará automáticamente.`;
  }finally{

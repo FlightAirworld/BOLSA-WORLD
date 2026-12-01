@@ -1,39 +1,27 @@
-BOLSA WORLD V2 — COTIZACIONES SIN PRECIOS FICTICIOS
+BOLSA WORLD — actualización: todos los activos con datos
+=========================================================
 
-CONTENIDO
-- index.html: interfaz.
-- styles.css: diseño adaptable a móvil.
-- app.js: mercados, cartera simulada, alertas y conexiones de datos.
+QUÉ SE HA CORREGIDO
+1. Error "notifyBuySignals is not defined": la función no existía y bloqueaba
+   el repintado de la pantalla tras cada consulta. Ahora existe (avisa cuando
+   una señal cambia a compra/venta) y la actualización ya no puede quedarse
+   a medias.
+2. Nueva fuente gratuita y sin clave: Yahoo Finance. Cubre España (SAN, IBE,
+   ITX), Europa (ASML, SAP, AIR, IWDA) y EE. UU. Se consultan los 10 activos
+   de una vez cada 65 s (antes, 4 por turno).
+3. Precios de Europa en euros y de EE. UU. en dólares (se toma la moneda
+   que devuelve Yahoo).
+4. Si la nueva función no está disponible, la web usa Twelve Data como antes.
 
-CAMBIOS DE ESTA VERSIÓN
-- Se han eliminado los precios de demostración iniciales de la tabla.
-- Cada activo muestra una cotización únicamente si Twelve Data o CoinGecko devuelve un valor válido.
-- Los activos sin respuesta muestran «—», el motivo del fallo cuando está disponible y no generan señales.
-- El indicador superior muestra cuántos activos tienen datos externos, en lugar de marcar toda la aplicación como conectada por una sola respuesta.
-- Se muestra la fecha/hora de la cotización recibida.
-- Se impiden compras/ventas virtuales cuando no hay un precio válido.
-- Las alertas no se disparan si el activo no tiene cotización.
+PASOS PARA ACTIVARLO
+A) Supabase: despliega la función nueva (no sustituye a market-data)
+   supabase/functions/market-data-yahoo/index.ts
+   - Nombre de la función: market-data-yahoo
+   - "Verify JWT" desactivado (igual que market-data).
+   - Con CLI:  supabase functions deploy market-data-yahoo --no-verify-jwt
+B) Render: sube index.html y app.js y vuelve a desplegar.
 
-DESPLIEGUE
-1. Entra en el repositorio GitHub FlightAirworld/BOLSA-WORLD.
-2. Sube y reemplaza index.html, styles.css y app.js por los de este ZIP.
-3. Mantén el servicio Static Site de Render existente.
-4. Render publicará automáticamente al detectar el commit.
-
-IMPORTANTE
-- No cambies ni borres otros repositorios, servicios ni bases de datos.
-- La V2 no necesita Supabase.
-- No se ejecutan operaciones reales. La cartera y las operaciones son simuladas y se guardan en este navegador.
-- Las cotizaciones pueden ser retrasadas o no estar disponibles según el plan, el mercado y los límites del proveedor.
-- La clave Twelve Data se guarda en localStorage del navegador. No la publiques en GitHub. Para una aplicación pública multiusuario, usa un backend/proxy protegido.
-- Antes de mostrar datos bursátiles a terceros, revisa las licencias y derechos de visualización del proveedor y de cada bolsa. Una API key gratuita no implica necesariamente permiso de redistribución o visualización pública.
-- La V2 no es asesoramiento financiero. Las señales son reglas técnicas sencillas, no predicciones ni recomendaciones personalizadas.
-
-FUENTES / DOCUMENTACIÓN
-Twelve Data: https://twelvedata.com/
-Twelve Data API docs: https://twelvedata.com/docs
-CoinGecko API: https://docs.coingecko.com/
-
-
-CORRECCIÓN DE RENTABILIDAD
-- La rentabilidad ahora se calcula como porcentaje del capital inicial (10.000 €), no como diferencia en euros etiquetada como porcentaje.
+NOTA
+Yahoo no tiene API oficial; es un endpoint público no garantizado. La función
+guarda 5 minutos de caché para no saturarlo. Es solo para simulación y uso
+personal.
