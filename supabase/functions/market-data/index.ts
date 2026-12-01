@@ -1,91 +1,105 @@
-// BOLSA-WORLD: proxy seguro de Twelve Data.
-// La clave TWELVE_DATA_API_KEY permanece exclusivamente en los secretos de Supabase.
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+// Edge Function: market-data-yahoo
+// Fuente gratuita y sin clave: Yahoo Finance (endpoint público /v8/finance/chart).
+// Cubre EE. UU., España (BME), Euronext, Xetra, ETFs y más.
+// Se hace desde el servidor porque Yahoo no permite llamadas directas desde el navegador (CORS).
+// Entrada:  POST { "symbols": ["AAPL","SAN", ...] }
+// Salida:   { "results": { "SAN": { ok, currency, values:[{datetime, close}] } } }
 
-const corsHeaders = {
+const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json",
 };
 
-// Símbolo + mercado para evitar ambigüedades entre bolsas.
-const SYMBOLS: Record<string, { symbol: string; mic_code?: string }> = {
-  AAPL: { symbol: "AAPL" },
-  NVDA: { symbol: "NVDA" },
-  MSFT: { symbol: "MSFT" },
-  IWDA: { symbol: "IWDA", mic_code: "XAMS" },
-  SAN: { symbol: "SAN", mic_code: "XMAD" },
-  IBE: { symbol: "IBE", mic_code: "XMAD" },
-  ITX: { symbol: "ITX", mic_code: "XMAD" },
-  ASML: { symbol: "ASML", mic_code: "XAMS" },
-  SAP: { symbol: "SAP", mic_code: "XETR" },
-  AIR: { symbol: "AIR", mic_code: "XPAR" },
+// Símbolo de la app -> símbolo de Yahoo Finance
+const MAP: Record<string, string> = {
+  AAPL: "AAPL",
+  NVDA: "NVDA",
+  MSFT: "MSFT",
+  SAN: "SAN.MC",     // Banco Santander · Bolsa de Madrid
+  IBE: "IBE.MC",     // Iberdrola · Bolsa de Madrid
+  ITX: "ITX.MC",     // Inditex · Bolsa de Madrid
+  ASML: "ASML.AS",   // ASML · Euronext Ámsterdam
+  SAP: "SAP.DE",     // SAP · Xetra (Fráncfort)
+  AIR: "AIR.PA",     // Airbus · Euronext París
+  IWDA: "IWDA.AS",   // iShares Core MSCI World · Euronext Ámsterdam
 };
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const TTL_MS = 5 * 60 * 1000; // caché de 5 min para no saturar a Yahoo
+const cache = new Map<string, { t: number; data: unknown }>();
+
+async function fetchSymbol(sym: string) {
+  const ySym = MAP[sym];
+  if (!ySym) return { ok: false, error: "Símbolo no admitido" };
+
+  const hit = cache.get(sym);
+  if (hit && Date.now() - hit.t < TTL_MS) return hit.data;
+
+  let lastError = "Sin datos";
+  for (const host of ["query1", "query2"]) {
+    try {
+      const url = `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym)}?range=6mo&interval=1d&includePrePost=false`;
+      const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" } });
+      if (!r.ok) {
+        lastError = `Yahoo HTTP ${r.status}`;
+        continue;
+      }
+      const j = await r.json();
+      const res = j?.chart?.result?.[0];
+      if (!res) {
+        lastError = j?.chart?.error?.description || "Sin datos";
+        continue;
+      }
+      const ts: number[] = res.timestamp || [];
+      const closes: Array<number | null> = res.indicators?.quote?.[0]?.close || [];
+      const values: Array<{ datetime: string; close: number }> = [];
+      for (let i = 0; i < ts.length; i++) {
+        const c = closes[i];
+        if (typeof c === "number" && Number.isFinite(c) && c > 0) {
+          values.push({ datetime: new Date(ts[i] * 1000).toISOString().slice(0, 10), close: c });
+        }
+      }
+      if (values.length < 2) {
+        lastError = "Historial insuficiente";
+        continue;
+      }
+      const data = {
+        ok: true,
+        yahooSymbol: ySym,
+        currency: res.meta?.currency || null,
+        exchange: res.meta?.exchangeName || null,
+        values, // orden ascendente: el último es el más reciente
+      };
+      cache.set(sym, { t: Date.now(), data });
+      return data;
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : "Error de conexión";
+    }
+  }
+  return { ok: false, error: lastError };
+}
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Método no permitido" }), { status: 405, headers: corsHeaders });
-  }
-
-  const apiKey = Deno.env.get("TWELVE_DATA_API_KEY");
-  if (!apiKey) {
-    return new Response(JSON.stringify({ error: "Falta TWELVE_DATA_API_KEY en Supabase" }), { status: 500, headers: corsHeaders });
-  }
-
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const body = await req.json();
-    const requested = Array.isArray(body?.symbols) ? body.symbols : [];
-    const symbols = [...new Set(requested
-      .filter((s: unknown): s is string => typeof s === "string")
-      .map((s: string) => s.trim().toUpperCase())
-      .filter((s: string) => Object.hasOwn(SYMBOLS, s)))].slice(0, 10);
-
+    const body = await req.json().catch(() => ({}));
+    const symbols: string[] = Array.isArray(body?.symbols) ? body.symbols.slice(0, 20) : [];
     if (!symbols.length) {
-      return new Response(JSON.stringify({ error: "No hay símbolos válidos" }), { status: 400, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: "Falta la lista de símbolos" }), {
+        status: 400,
+        headers: { ...CORS, "Content-Type": "application/json" },
+      });
     }
-
-    const results: Record<string, unknown> = {};
-    for (const symbol of symbols) {
-      const instrument = SYMBOLS[symbol];
-      const url = new URL("https://api.twelvedata.com/time_series");
-      url.searchParams.set("symbol", instrument.symbol);
-      if (instrument.mic_code) url.searchParams.set("mic_code", instrument.mic_code);
-      url.searchParams.set("interval", "1day");
-      url.searchParams.set("outputsize", "100");
-      url.searchParams.set("apikey", apiKey);
-
-      const response = await fetch(url);
-      const payload = await response.json();
-
-      if (!response.ok || payload?.status === "error" || payload?.code || !Array.isArray(payload?.values)) {
-        results[symbol] = { ok: false, error: payload?.message || `Twelve Data HTTP ${response.status}` };
-        continue;
-      }
-
-      const rows = payload.values
-        .filter((row: any) => row?.datetime && Number.isFinite(Number(row.close)) && Number(row.close) > 0)
-        .sort((a: any, b: any) => String(a.datetime).localeCompare(String(b.datetime)));
-
-      if (rows.length < 35) {
-        results[symbol] = { ok: false, error: "Historial diario insuficiente: se necesitan 35 cierres" };
-        continue;
-      }
-
-      results[symbol] = {
-        ok: true,
-        values: rows.map((row: any) => ({ datetime: String(row.datetime), close: Number(row.close) })),
-      };
-    }
-
-    return new Response(JSON.stringify({
-      source: "Twelve Data",
-      requested: symbols,
-      results,
-      generated_at: new Date().toISOString(),
-    }), { status: 200, headers: corsHeaders });
-  } catch {
-    return new Response(JSON.stringify({ error: "Solicitud no válida al servicio de datos" }), { status: 400, headers: corsHeaders });
+    const entries = await Promise.all(symbols.map(async (s) => [s, await fetchSymbol(String(s))] as const));
+    return new Response(JSON.stringify({ results: Object.fromEntries(entries) }), {
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Error interno" }), {
+      status: 500,
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
   }
 });
