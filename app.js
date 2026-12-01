@@ -182,29 +182,16 @@ function finishMarketRefresh(){
  checkAlerts();notifyBuySignals();render();
 }
 
-let marketRemainderScheduled=false;
-function scheduleMarketRemainder(symbols,wait){
- if(marketRemainderScheduled||!symbols.length)return;
- marketRemainderScheduled=true;
- setTimeout(()=>{marketRemainderScheduled=false;refreshRemaining(symbols)},wait);
-}
+const MARKET_BATCH_SIZE=5;
+const MARKET_REFRESH_INTERVAL=65000;
+let marketBatchIndex=0;
+let marketRefreshTimer=null;
+let marketRefreshInFlight=false;
+let marketCurrentBatch=[];
 
-async function refreshRemaining(symbols){
- if(!symbols.length)return;
- try{
-  const results=await requestMarketBatch(symbols);
-  applyMarketResults(results);
-  let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
-  cache.results={...(cache.results||{}),...results};cache.nextSymbols=[];
-  cache.updatedAt=Date.now();localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
- }catch(error){
-  symbols.forEach(s=>{const a=find(s);if(a)a.error=error.message||"Error de conexión"});
- }
- finishMarketRefresh();
-}
-
-async function refresh(){
+async function refreshCoinPrices(){
  const coins=assets.filter(a=>a.cg);
+ if(!coins.length)return;
  try{
   const ids=coins.map(a=>a.cg).join(",");
   const response=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=usd&include_24hr_change=true`);
@@ -212,42 +199,37 @@ async function refresh(){
   const data=await response.json();
   coins.forEach(a=>{const q=data[a.cg],price=Number(q?.usd);if(Number.isFinite(price)&&price>0){a.p=price;a.c=Number.isFinite(Number(q.usd_24h_change))?Number(q.usd_24h_change):null;a.source="CoinGecko";a.updatedAt=new Date().toLocaleString("es-ES");a.error=null}else{a.error="Cotización no disponible"}});
  }catch(error){coins.forEach(a=>a.error=error.message||"CoinGecko no disponible")}
+}
 
- let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
- const age=Date.now()-(Number(cache.updatedAt)||0);
- if(cache.results&&age<65000){
-  applyMarketResults(cache.results);
-  if(Array.isArray(cache.nextSymbols)&&cache.nextSymbols.length){
-   const wait=Math.max(1000,65000-age);
-   $("updated").textContent="Datos parciales en caché; completando el resto de activos en el siguiente minuto.";
-   render();
-   scheduleMarketRemainder(cache.nextSymbols,wait);
-   return;
-  }
-  finishMarketRefresh();return;
- }
-
- assets.filter(a=>!a.cg).forEach(a=>{a.p=null;a.c=null;a.indicators=null;a.source="Sin datos";a.updatedAt=null;a.error=null});
- const firstBatch=MARKET_SYMBOLS.slice(0,7),remaining=MARKET_SYMBOLS.slice(7);
+async function refresh(){
+ if(marketRefreshInFlight)return;
+ marketRefreshInFlight=true;
+ if(marketRefreshTimer){clearTimeout(marketRefreshTimer);marketRefreshTimer=null;}
  try{
-  const results=await requestMarketBatch(firstBatch);
+  await refreshCoinPrices();
+  const start=marketBatchIndex;
+  const batch=MARKET_SYMBOLS.slice(start,start+MARKET_BATCH_SIZE);
+  marketCurrentBatch=batch;
+  marketBatchIndex=(start+MARKET_BATCH_SIZE)%MARKET_SYMBOLS.length;
+  $("updated").textContent=`Actualizando ${batch.join(", ")}… El resto se actualizará por turnos cada minuto.`;
+  render();
+  const results=await requestMarketBatch(batch);
   applyMarketResults(results);
-  cache={updatedAt:Date.now(),results,nextSymbols:remaining};
+  let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
+  cache.results={...(cache.results||{}),...results};
+  cache.updatedAt=Date.now();
+  cache.lastBatch=batch;
   localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
   finishMarketRefresh();
-  if(remaining.length){
-   $("updated").textContent+=" El resto de acciones se consultará tras el reinicio del límite de créditos (aprox. 1 minuto).";
-   scheduleMarketRemainder(remaining,65000);
-  }
+  $("updated").textContent+=` Próxima actualización automática en ${Math.round(MARKET_REFRESH_INTERVAL/1000)} segundos.`;
  }catch(error){
-  firstBatch.forEach(s=>{const a=find(s);if(a)a.error=error.message||"Error de conexión"});
-  cache={updatedAt:Date.now(),results:{},nextSymbols:MARKET_SYMBOLS};
-  localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
+  marketCurrentBatch.forEach(symbol=>{const a=find(symbol);if(a)a.error=error.message||"Error de conexión"});
   finishMarketRefresh();
-  $("updated").textContent="Twelve Data ha limitado las consultas. Se volverá a intentar tras esperar un minuto.";
-  scheduleMarketRemainder(MARKET_SYMBOLS,65000);
+  $("updated").textContent=`No se pudo actualizar este grupo: ${error.message||"error de conexión"}. Se reintentará automáticamente.`;
+ }finally{
+  marketRefreshInFlight=false;
+  marketRefreshTimer=setTimeout(refresh,MARKET_REFRESH_INTERVAL);
  }
- toast("Consulta de mercados iniciada");
 }
 function checkAlerts(){
  state.alerts.forEach(x=>{const a=find(x.s);if(a&&Number.isFinite(a.p)&&!x.hit&&((x.dir==="above"&&a.p>=x.price)||(x.dir==="below"&&a.p<=x.price))){x.hit=true;log("Alerta activada",`${a.s} alcanzó ${money(a.p,a.cur)}`);toast(`Alerta: ${a.s} alcanzó el objetivo`)}});
