@@ -15,7 +15,7 @@ const DEMO=[
 ];
 
 const SUPABASE_URL="https://fhdhylystuhpzifxorer.supabase.co";
-const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInJlZiI6ImZoZGh5bHlzdHVocHppZnhvcmVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDA1NTcsImV4cCI6MjExMTcxNjU1N30.1w8q3fAU4YR_vVtU9_U4hqAvc9zF3dosIhvE4MzLOfg";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_Dab2BZ5toUqH5e1WCxTJJA_ooiMJQ1o";
 const KEY="bolsaworld_v2_state";
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||{cash:10000,holdings:{},alerts:[],history:[]};
 let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),market="Todos",trade=null;
@@ -93,7 +93,6 @@ function render(){
  $("connection").textContent=live?`● Datos externos: ${live}/${assets.length} activos`:"● Esperando datos externos";
 }
 
-
 const REAL_BUDGET_EUR=1000;
 const CASH_RESERVE_RATE=0.20;
 function allocationPlan(){
@@ -156,7 +155,7 @@ async function refresh(){
  try{
   const response=await fetch(`${SUPABASE_URL}/functions/v1/market-data`,{
    method:"POST",
-   headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${SUPABASE_ANON_KEY}`},
+   headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
    body:JSON.stringify({symbols})
   });
   const data=await response.json();
