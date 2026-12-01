@@ -33,3 +33,10 @@ FUENTES / DOCUMENTACIÓN
 Twelve Data: https://twelvedata.com/
 Twelve Data API docs: https://twelvedata.com/docs
 CoinGecko API: https://docs.coingecko.com/
+
+
+COMPROBACIÓN ADICIONAL
+- app.js reinicia las cotizaciones al comienzo de cada actualización para no presentar precios antiguos como actuales.
+- Si falta percent_change, se muestra «—» y no 0 %.
+- Los activos sin respuesta conservan el estado «Sin datos».
+- La sintaxis de JavaScript de app.js se ha comprobado con Node.js.

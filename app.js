@@ -25,7 +25,7 @@ function render(){
  $("cash").textContent=money(state.cash);$("cashHero").textContent=money(state.cash);
  let value=0,pl=0;Object.entries(state.holdings).forEach(([s,h])=>{let a=find(s);if(a&&Number.isFinite(a.p)){value+=h.units*a.p;pl+=(a.p-h.avg)*h.units}});
  $("portfolio").textContent=money(value);$("unrealized").textContent=money(pl);$("return").textContent=fmt(state.cash+value-10000,2)+" %";
- $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number(a.c)>=0?"positive":"negative"}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
+ $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
  $("portfolioRows").innerHTML=Object.entries(state.holdings).filter(([s,h])=>h.units>0).map(([s,h])=>{let a=find(s);return a?`<tr><td class="asset">${s}<small>${a.n}</small></td><td>${fmt(h.units,6)}</td><td>${money(h.avg,a.cur)}</td><td>${money(h.units*a.p,a.cur)}</td><td class="${a.p>=h.avg?"positive":"negative"}">${money((a.p-h.avg)*h.units,a.cur)}</td></tr>`:""}).join("")||`<tr><td colspan="5" class="muted">Todavía no tienes activos en cartera.</td></tr>`;
  $("signalCards").innerHTML=assets.map(a=>{let valid=a.source!=="Sin datos"&&Number.isFinite(a.p)&&Number.isFinite(a.c),type=!valid?"neutral":a.c>=1.5?"buy":a.c<=-1.5?"sell":"neutral",label=!valid?"Sin cotización verificada":type==="buy"?"Variación positiva":type==="sell"?"Variación negativa":"Sin señal clara";return `<article class="signal"><h3>${a.s} · ${a.n}</h3><span class="badge ${type}">${label}</span><p class="muted tiny">${valid?`Variación recibida: ${a.c>=0?"+":""}${fmt(a.c)}% · ${money(a.p,a.cur)}`:"No se calcula señal sin datos externos."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid?"disabled":""}>Practicar compra</button></article>`}).join("");
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
@@ -38,26 +38,98 @@ function openTrade(s,side){let a=find(s);if(!a||!Number.isFinite(a.p))return toa
 function calcTotal(){if(!trade)return;let a=find(trade.s),u=Number($("tradeUnits").value)||0;$("tradeTotal").textContent=money(a.p*u,a.cur)}
 function executeTrade(){let a=find(trade.s);if(!a||!Number.isFinite(a.p))return toast("Cotización no disponible; operación cancelada");let u=Number($("tradeUnits").value),cost=u*a.p;if(!u||u<=0)return toast("Introduce unidades válidas");let h=state.holdings[trade.s]||{units:0,avg:a.p};if(trade.side==="buy"){if(state.cash<cost)return toast("Saldo virtual insuficiente");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;state.cash-=cost;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}`)}else{if(h.units<u)return toast("No tienes tantas unidades");h.units-=u;state.cash+=cost;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}`)}state.holdings[trade.s]=h;save();$("tradeModal").classList.add("hidden");render();toast("Operación simulada realizada")}
 async function refresh(){
- const key=localStorage.getItem(APIKEY);let successes=0;const failures=[];
- for(const a of assets.filter(x=>x.td)){
-   if(!key){if(a.source==="Sin datos")a.error="Falta clave Twelve Data";continue;}
-   try{
-     const url=`https://api.twelvedata.com/quote?symbol=${encodeURIComponent(a.td)}&apikey=${encodeURIComponent(key)}`;
-     const r=await fetch(url);if(!r.ok)throw new Error(`HTTP ${r.status}`);
-     const j=await r.json();const price=Number(j.close),change=Number(j.percent_change);
-     if(j.status==="error"||!Number.isFinite(price)||price<=0)throw new Error(j.message||"Respuesta sin cotización válida");
-     a.p=price;a.c=Number.isFinite(change)?change:null;a.source="Twelve Data";a.updatedAt=j.datetime||new Date().toLocaleString("es-ES");a.error=null;successes++;
-   }catch(e){a.error=e.message||"No disponible";failures.push(`${a.s}: ${a.error}`);}
- }
- try{
-   const coins=assets.filter(a=>a.cg);const ids=coins.map(a=>a.cg).join(",");
-   const r=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=usd&include_24hr_change=true`);
-   if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json();
-   coins.forEach(a=>{const q=j[a.cg];if(q&&Number.isFinite(Number(q.usd))&&Number(q.usd)>0){a.p=Number(q.usd);a.c=Number.isFinite(Number(q.usd_24h_change))?Number(q.usd_24h_change):null;a.source="CoinGecko";a.updatedAt=new Date().toLocaleString("es-ES");a.error=null;successes++;}else if(a.source==="Sin datos")a.error="Cripto no disponible";});
- }catch(e){assets.filter(a=>a.cg&&a.source==="Sin datos").forEach(a=>a.error=e.message||"CoinGecko no disponible");}
- const total=assets.length,live=assets.filter(a=>a.source==="Twelve Data"||a.source==="CoinGecko").length;
- $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${live} de ${total} activos con datos externos. Los que muestran «—» no tienen cotización recibida; no se sustituyen por precios ficticios.`;
- checkAlerts();render();toast(live===total?"Cotizaciones externas recibidas":`${live}/${total} activos con datos externos`);
+  // Cada consulta comienza sin reutilizar cotizaciones de una actualización anterior.
+  // Así, si un proveedor falla, un precio antiguo no puede seguir pareciendo actual.
+  assets.forEach(a=>{
+    a.p=null;
+    a.c=null;
+    a.source="Sin datos";
+    a.updatedAt=null;
+    a.error=null;
+  });
+
+  const key=localStorage.getItem(APIKEY);
+  let successes=0;
+
+  const stockAssets=assets.filter(a=>a.td);
+  if(!key){
+    stockAssets.forEach(a=>a.error="Falta clave Twelve Data");
+  }else{
+    for(const a of stockAssets){
+      try{
+        const url=`https://api.twelvedata.com/quote?symbol=${encodeURIComponent(a.td)}&apikey=${encodeURIComponent(key)}`;
+        const r=await fetch(url);
+        if(!r.ok)throw new Error(`HTTP ${r.status}`);
+        const j=await r.json();
+
+        if(j.status==="error")throw new Error(j.message||"Error de Twelve Data");
+
+        const rawPrice=j.close;
+        const price=(rawPrice!==null&&rawPrice!==undefined&&String(rawPrice).trim()!=="")?Number(rawPrice):NaN;
+        if(!Number.isFinite(price)||price<=0)throw new Error(j.message||"Respuesta sin cotización válida");
+
+        // No interpretar un cambio ausente como 0%.
+        const rawChange=j.percent_change;
+        const change=(rawChange!==null&&rawChange!==undefined&&String(rawChange).trim()!=="")?Number(rawChange):null;
+        a.p=price;
+        a.c=Number.isFinite(change)?change:null;
+        a.source="Twelve Data";
+        a.updatedAt=j.datetime||new Date().toLocaleString("es-ES");
+        a.error=null;
+        successes++;
+      }catch(e){
+        a.p=null;
+        a.c=null;
+        a.source="Sin datos";
+        a.updatedAt=null;
+        a.error=e.message||"Cotización no disponible";
+      }
+    }
+  }
+
+  const coins=assets.filter(a=>a.cg);
+  try{
+    const ids=coins.map(a=>a.cg).join(",");
+    const r=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=usd&include_24hr_change=true`);
+    if(!r.ok)throw new Error(`HTTP ${r.status}`);
+    const j=await r.json();
+
+    coins.forEach(a=>{
+      const q=j[a.cg];
+      const price=q&&q.usd!==null&&q.usd!==undefined?Number(q.usd):NaN;
+      const rawChange=q?q.usd_24h_change:null;
+      const change=(rawChange!==null&&rawChange!==undefined)?Number(rawChange):null;
+      if(Number.isFinite(price)&&price>0){
+        a.p=price;
+        a.c=Number.isFinite(change)?change:null;
+        a.source="CoinGecko";
+        a.updatedAt=new Date().toLocaleString("es-ES");
+        a.error=null;
+        successes++;
+      }else{
+        a.p=null;
+        a.c=null;
+        a.source="Sin datos";
+        a.updatedAt=null;
+        a.error="Cripto no disponible en CoinGecko";
+      }
+    });
+  }catch(e){
+    coins.forEach(a=>{
+      a.p=null;
+      a.c=null;
+      a.source="Sin datos";
+      a.updatedAt=null;
+      a.error=e.message||"CoinGecko no disponible";
+    });
+  }
+
+  const total=assets.length;
+  const live=assets.filter(a=>(a.source==="Twelve Data"||a.source==="CoinGecko")&&Number.isFinite(a.p)).length;
+  $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${live} de ${total} activos con cotización recibida en esta actualización. Los que muestran «—» no tienen datos disponibles; no se reutilizan precios anteriores ni se sustituyen por precios ficticios.`;
+  checkAlerts();
+  render();
+  toast(live===total?"Cotizaciones externas recibidas":`${live}/${total} activos con datos externos`);
 }
 function checkAlerts(){state.alerts.forEach(x=>{let a=find(x.s);if(a&&Number.isFinite(a.p)&&!x.hit&&((x.dir==="above"&&a.p>=x.price)||(x.dir==="below"&&a.p<=x.price))){x.hit=true;log("Alerta activada",`${a.s} alcanzó ${money(a.p,a.cur)}`);toast(`Alerta: ${a.s} alcanzó el objetivo`)}});save()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active")});
