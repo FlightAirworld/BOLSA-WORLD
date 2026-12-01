@@ -1,16 +1,16 @@
 const DEMO=[
- {s:"SAN",n:"Banco Santander",m:"España",p:null,c:null,cur:"€",td:"SAN"},
- {s:"IBE",n:"Iberdrola",m:"España",p:null,c:null,cur:"€",td:"IBE"},
- {s:"ITX",n:"Inditex",m:"España",p:null,c:null,cur:"€",td:"ITX"},
- {s:"AAPL",n:"Apple",m:"Estados Unidos",p:null,c:null,cur:"$",td:"AAPL"},
- {s:"NVDA",n:"NVIDIA",m:"Estados Unidos",p:null,c:null,cur:"$",td:"NVDA"},
- {s:"MSFT",n:"Microsoft",m:"Estados Unidos",p:null,c:null,cur:"$",td:"MSFT"},
- {s:"ASML",n:"ASML",m:"Europa",p:null,c:null,cur:"€",td:"ASML"},
- {s:"SAP",n:"SAP",m:"Europa",p:null,c:null,cur:"€",td:"SAP"},
- {s:"AIR",n:"Airbus",m:"Europa",p:null,c:null,cur:"€",td:"AIR"},
- {s:"BTC",n:"Bitcoin",m:"Cripto",p:null,c:null,cur:"$",cg:"bitcoin"},
- {s:"ETH",n:"Ethereum",m:"Cripto",p:null,c:null,cur:"$",cg:"ethereum"},
- {s:"SOL",n:"Solana",m:"Cripto",p:null,c:null,cur:"$",cg:"solana"}
+ {s:"SAN",n:"Banco Santander",m:"España",p:null,c:null,indicators:null,cur:"€",td:"SAN"},
+ {s:"IBE",n:"Iberdrola",m:"España",p:null,c:null,indicators:null,cur:"€",td:"IBE"},
+ {s:"ITX",n:"Inditex",m:"España",p:null,c:null,indicators:null,cur:"€",td:"ITX"},
+ {s:"AAPL",n:"Apple",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$",td:"AAPL"},
+ {s:"NVDA",n:"NVIDIA",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$",td:"NVDA"},
+ {s:"MSFT",n:"Microsoft",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$",td:"MSFT"},
+ {s:"ASML",n:"ASML",m:"Europa",p:null,c:null,indicators:null,cur:"€",td:"ASML"},
+ {s:"SAP",n:"SAP",m:"Europa",p:null,c:null,indicators:null,cur:"€",td:"SAP"},
+ {s:"AIR",n:"Airbus",m:"Europa",p:null,c:null,indicators:null,cur:"€",td:"AIR"},
+ {s:"BTC",n:"Bitcoin",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"bitcoin"},
+ {s:"ETH",n:"Ethereum",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"ethereum"},
+ {s:"SOL",n:"Solana",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"solana"}
 ];
 const KEY="bolsaworld_v2_state", APIKEY="bolsaworld_v2_twelvedata";
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||{cash:10000,holdings:{},alerts:[],history:[]};
@@ -21,13 +21,74 @@ const fmt=(n,d=2)=>new Intl.NumberFormat("es-ES",{maximumFractionDigits:d}).form
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2400)}
 function find(s){return assets.find(a=>a.s===s)}
+
+function emaSeries(values, period){
+  if(values.length<period)return [];
+  const k=2/(period+1), out=[];
+  let prev=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+  out.push(prev);
+  for(let i=period;i<values.length;i++){prev=values[i]*k+prev*(1-k);out.push(prev)}
+  return out;
+}
+function calculateIndicators(closes){
+  if(!Array.isArray(closes)||closes.length<35)return null;
+  const values=closes.map(Number);
+  if(values.some(v=>!Number.isFinite(v)||v<=0))return null;
+  const changes=values.slice(1).map((v,i)=>v-values[i]);
+  const gains=changes.map(v=>Math.max(v,0)), losses=changes.map(v=>Math.max(-v,0));
+  let avgGain=gains.slice(0,14).reduce((a,b)=>a+b,0)/14;
+  let avgLoss=losses.slice(0,14).reduce((a,b)=>a+b,0)/14;
+  let rsi=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
+  for(let i=14;i<gains.length;i++){
+    avgGain=(avgGain*13+gains[i])/14;
+    avgLoss=(avgLoss*13+losses[i])/14;
+    rsi=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
+  }
+  const ema12=emaSeries(values,12), ema26=emaSeries(values,26);
+  if(!ema12.length||!ema26.length)return null;
+  // Alinear EMA12 y EMA26 desde el punto en que ambas existen.
+  const macd=[];
+  const offset12=values.length-ema12.length, offset26=values.length-ema26.length;
+  const start=Math.max(offset12,offset26);
+  for(let i=start;i<values.length;i++)macd.push(ema12[i-offset12]-ema26[i-offset26]);
+  const signalSeries=emaSeries(macd,9);
+  if(!signalSeries.length)return null;
+  const macdValue=macd[macd.length-1], signalValue=signalSeries[signalSeries.length-1];
+  const sma20=values.slice(-20).reduce((a,b)=>a+b,0)/20;
+  const price=values[values.length-1];
+  let signal="hold", reason="Los indicadores no muestran una coincidencia suficiente.";
+  if(price>sma20 && macdValue>signalValue && rsi>=50 && rsi<70){
+    signal="buy"; reason="Precio sobre SMA20, MACD por encima de su señal y RSI entre 50 y 70.";
+  }else if(price<sma20 && macdValue<signalValue && rsi<50){
+    signal="sell"; reason="Precio bajo SMA20, MACD por debajo de su señal y RSI inferior a 50.";
+  }else if(rsi>=70){
+    signal="hold"; reason="RSI en zona de sobrecompra; evitar una compra automática.";
+  }
+  return {rsi,macd:macdValue,macdSignal:signalValue,sma20,signal,reason,samples:values.length};
+}
+
 function render(){
  $("cash").textContent=money(state.cash);$("cashHero").textContent=money(state.cash);
  let value=0,pl=0;Object.entries(state.holdings).forEach(([s,h])=>{let a=find(s);if(a&&Number.isFinite(a.p)){value+=h.units*a.p;pl+=(a.p-h.avg)*h.units}});
  $("portfolio").textContent=money(value);$("unrealized").textContent=money(pl);const totalEquity=state.cash+value;const returnPct=((totalEquity-10000)/10000)*100;$("return").textContent=fmt(returnPct,2)+" %";
  $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
  $("portfolioRows").innerHTML=Object.entries(state.holdings).filter(([s,h])=>h.units>0).map(([s,h])=>{let a=find(s);return a?`<tr><td class="asset">${s}<small>${a.n}</small></td><td>${fmt(h.units,6)}</td><td>${money(h.avg,a.cur)}</td><td>${money(h.units*a.p,a.cur)}</td><td class="${a.p>=h.avg?"positive":"negative"}">${money((a.p-h.avg)*h.units,a.cur)}</td></tr>`:""}).join("")||`<tr><td colspan="5" class="muted">Todavía no tienes activos en cartera.</td></tr>`;
- $("signalCards").innerHTML=assets.map(a=>{let valid=a.source!=="Sin datos"&&Number.isFinite(a.p)&&Number.isFinite(a.c),type=!valid?"neutral":a.c>=1.5?"buy":a.c<=-1.5?"sell":"neutral",label=!valid?"Sin cotización verificada":type==="buy"?"Variación positiva":type==="sell"?"Variación negativa":"Sin señal clara";return `<article class="signal"><h3>${a.s} · ${a.n}</h3><span class="badge ${type}">${label}</span><p class="muted tiny">${valid?`Variación recibida: ${a.c>=0?"+":""}${fmt(a.c)}% · ${money(a.p,a.cur)}`:"No se calcula señal sin datos externos."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid?"disabled":""}>Practicar compra</button></article>`}).join("");
+ $("signalCards").innerHTML=assets.map(a=>{
+   const ind=a.indicators;
+   const valid=ind&&Number.isFinite(a.p);
+   const type=!valid?"neutral":ind.signal==="buy"?"buy":ind.signal==="sell"?"sell":"neutral";
+   const label=!valid?"Esperando historial suficiente":type==="buy"?"POSIBLE COMPRA":type==="sell"?"POSIBLE VENTA":"MANTENER";
+   return `<article class="signal"><h3>${a.s} · ${a.n}</h3><span class="badge ${type}">${label}</span>
+   <p class="muted tiny">${valid?ind.reason:"No hay suficientes velas diarias verificadas para calcular RSI, MACD y SMA20."}</p>
+   <div class="signal-metrics">
+    <span>RSI(14): <b>${valid?fmt(ind.rsi,1):"—"}</b></span>
+    <span>MACD: <b>${valid?fmt(ind.macd,3):"—"}</b></span>
+    <span>SMA(20): <b>${valid?money(ind.sma20,a.cur):"—"}</b></span>
+   </div>
+   <p class="muted tiny">${valid?`${ind.samples} cierres diarios · ${money(a.p,a.cur)}`:"La señal no se inventa: aparecerá cuando la API entregue historial suficiente."}</p>
+   <button class="tradebtn" data-buy="${a.s}" ${!valid||type!=="buy"?"disabled":""}>Practicar compra</button>
+   <button class="tradebtn sell" data-sell="${a.s}" ${!valid||type!=="sell"?"disabled":""}>Practicar venta</button></article>`;
+ }).join("");
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
  $("alertList").innerHTML=state.alerts.map(x=>`<div class="list-item"><div><b>${x.s}</b><small>${x.dir==="above"?"Por encima de":"Por debajo de"} ${fmt(x.price)} · ${x.hit?"Activada":"Pendiente"}</small></div><button data-delalert="${x.id}">Eliminar</button></div>`).join("")||`<div class="empty">Todavía no has creado alertas.</div>`;
  $("historyList").innerHTML=state.history.slice(0,30).map(x=>`<div class="list-item"><div><b>${x.title}</b><small>${x.detail}</small></div><small>${x.date}</small></div>`).join("")||`<div class="empty">Todavía no hay actividad.</div>`;
@@ -46,43 +107,52 @@ async function refresh(){
     a.source="Sin datos";
     a.updatedAt=null;
     a.error=null;
+    a.indicators=null;
   });
 
   const key=localStorage.getItem(APIKEY);
   let successes=0;
 
   const stockAssets=assets.filter(a=>a.td);
+  // El plan gratuito de Twelve Data puede limitar las llamadas por minuto.
+  // Se consultan como máximo 8 símbolos por actualización y se rota el que queda pendiente.
+  const batchKey="bolsaworld_v2_stock_cursor";
+  let cursor=Number(localStorage.getItem(batchKey)||0)%Math.max(stockAssets.length,1);
+  const batch=stockAssets.length>8
+    ? Array.from({length:8},(_,i)=>stockAssets[(cursor+i)%stockAssets.length])
+    : stockAssets;
+  if(stockAssets.length>8)localStorage.setItem(batchKey,String((cursor+8)%stockAssets.length));
   if(!key){
     stockAssets.forEach(a=>a.error="Falta clave Twelve Data");
   }else{
-    for(const a of stockAssets){
+    const selected=new Set(batch.map(a=>a.s));
+    stockAssets.filter(a=>!selected.has(a.s)).forEach(a=>{
+      a.error="Pendiente de consulta por límite de peticiones; pulsa Actualizar más tarde";
+    });
+    for(const a of batch){
       try{
-        const url=`https://api.twelvedata.com/quote?symbol=${encodeURIComponent(a.td)}&apikey=${encodeURIComponent(key)}`;
+        const url=`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(a.td)}&interval=1day&outputsize=100&apikey=${encodeURIComponent(key)}`;
         const r=await fetch(url);
         if(!r.ok)throw new Error(`HTTP ${r.status}`);
         const j=await r.json();
-
-        if(j.status==="error")throw new Error(j.message||"Error de Twelve Data");
-
-        const rawPrice=j.close;
-        const price=(rawPrice!==null&&rawPrice!==undefined&&String(rawPrice).trim()!=="")?Number(rawPrice):NaN;
-        if(!Number.isFinite(price)||price<=0)throw new Error(j.message||"Respuesta sin cotización válida");
-
-        // No interpretar un cambio ausente como 0%.
-        const rawChange=j.percent_change;
-        const change=(rawChange!==null&&rawChange!==undefined&&String(rawChange).trim()!=="")?Number(rawChange):null;
-        a.p=price;
-        a.c=Number.isFinite(change)?change:null;
-        a.source="Twelve Data";
-        a.updatedAt=j.datetime||new Date().toLocaleString("es-ES");
+        if(j.status==="error"||j.code)throw new Error(j.message||"Error de Twelve Data");
+        if(!Array.isArray(j.values)||j.values.length<35)throw new Error("Historial diario insuficiente para calcular indicadores");
+        const rows=j.values.slice().sort((x,y)=>String(x.datetime).localeCompare(String(y.datetime)));
+        const closes=rows.map(x=>Number(x.close)).filter(v=>Number.isFinite(v)&&v>0);
+        if(closes.length<35)throw new Error("Menos de 35 cierres diarios válidos");
+        const latest=closes[closes.length-1], previous=closes[closes.length-2];
+        a.p=latest;
+        a.c=previous>0?((latest-previous)/previous)*100:null;
+        a.indicators=calculateIndicators(closes);
+        if(!a.indicators)throw new Error("No se pudieron calcular RSI, MACD y SMA20");
+        a.source="Twelve Data · histórico diario";
+        a.updatedAt=rows[rows.length-1].datetime||new Date().toLocaleString("es-ES");
         a.error=null;
         successes++;
       }catch(e){
-        a.p=null;
-        a.c=null;
-        a.source="Sin datos";
-        a.updatedAt=null;
-        a.error=e.message||"Cotización no disponible";
+        a.p=null;a.c=null;a.indicators=null;
+        a.source="Sin datos";a.updatedAt=null;
+        a.error=e.message||"Historial no disponible";
       }
     }
   }
