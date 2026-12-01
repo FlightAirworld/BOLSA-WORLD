@@ -1,7 +1,29 @@
-BOLSA WORLD V1
+BOLSA WORLD V2 — MODO MIXTO
 
-1. Descomprime este ZIP.
-2. Sube index.html, styles.css, app.js y LEEME.txt a la raíz de un repositorio NUEVO llamado BOLSA-WORLD.
-3. En Render crea un Static Site nuevo conectado solo a ese repositorio. Build command vacío; Publish directory: .
+CONTENIDO
+- index.html: interfaz.
+- styles.css: diseño adaptable a móvil.
+- app.js: mercados, cartera simulada, alertas y conexiones de datos.
 
-Esta versión es una simulación local con precios ficticios. No conecta con mercados reales ni realiza operaciones reales. No mezcles estos archivos con Redecora El Mundo.
+DESPLIEGUE
+1. Entra en el repositorio GitHub FlightAirworld/BOLSA-WORLD.
+2. Sube y reemplaza index.html, styles.css y app.js por los de esta V2.
+3. Mantén el servicio Static Site de Render existente.
+4. Render publicará automáticamente al detectar el commit.
+
+IMPORTANTE
+- No cambies ni borres otros repositorios, servicios ni bases de datos.
+- La V2 no necesita Supabase.
+- No se ejecutan operaciones reales. La cartera y las operaciones son simuladas y se guardan en el navegador.
+- Los precios de demostración son ilustrativos, no son cotizaciones actuales.
+- Las acciones intentan consultar Twelve Data si introduces tu clave en Configuración.
+- Las criptomonedas intentan consultar CoinGecko sin clave. Puede haber límites o fallos de disponibilidad.
+- Si no hay respuesta de las fuentes, se conservan precios de demostración.
+- La clave Twelve Data se guarda en localStorage del navegador. No la publiques en GitHub. Para una aplicación pública multiusuario, usa un backend/proxy protegido.
+- Antes de mostrar datos bursátiles a terceros, revisa las licencias y derechos de visualización del proveedor y de cada bolsa. Una API key gratuita no implica necesariamente permiso de redistribución o visualización pública.
+- La V2 no es asesoramiento financiero. Las señales son reglas técnicas sencillas, no predicciones ni recomendaciones personalizadas.
+
+FUENTES / DOCUMENTACIÓN
+Twelve Data: https://twelvedata.com/
+Twelve Data API docs: https://twelvedata.com/docs
+CoinGecko API: https://docs.coingecko.com/
