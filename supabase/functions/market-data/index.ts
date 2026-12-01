@@ -23,6 +23,7 @@ const MAP: Record<string, string> = {
   SAP: "SAP.DE",     // SAP · Xetra (Fráncfort)
   AIR: "AIR.PA",     // Airbus · Euronext París
   IWDA: "IWDA.AS",   // iShares Core MSCI World · Euronext Ámsterdam
+  EURUSD: "EURUSD=X", // Tipo de cambio: dólares por 1 euro (para convertir la cartera)
 };
 
 const UA =
