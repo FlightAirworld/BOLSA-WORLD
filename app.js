@@ -22,6 +22,9 @@ let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),ma
 const $=id=>document.getElementById(id);
 const money=(n,cur="€")=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":new Intl.NumberFormat("es-ES",{style:"currency",currency:cur==="€"?"EUR":"USD",maximumFractionDigits:2}).format(n);
 const fmt=(n,d=2)=>new Intl.NumberFormat("es-ES",{maximumFractionDigits:d}).format(n);
+const FX_KEY="bolsaworld_eurusd";
+let eurusd=Number(localStorage.getItem(FX_KEY))||null;
+const toEur=(n,cur)=>cur==="$"?(eurusd>0?n/eurusd:null):n;
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2400)}
 function find(s){return assets.find(a=>a.s===s)}
@@ -64,7 +67,7 @@ function calculateIndicators(closes){
 function render(){
  $("cash").textContent=money(state.cash);$("cashHero").textContent=money(state.cash);
  let value=0,pl=0;
- Object.entries(state.holdings).forEach(([s,h])=>{const a=find(s);if(a&&Number.isFinite(a.p)){value+=h.units*a.p;pl+=(a.p-h.avg)*h.units}});
+ Object.entries(state.holdings).forEach(([s,h])=>{const a=find(s);if(a&&Number.isFinite(a.p)){const v=toEur(h.units*a.p,a.cur),p=toEur((a.p-h.avg)*h.units,a.cur);if(v!==null){value+=v;pl+=p}}});
  $("portfolio").textContent=money(value);$("unrealized").textContent=money(pl);
  $("return").textContent=fmt(((state.cash+value-10000)/10000)*100,2)+" %";
  $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
@@ -169,7 +172,7 @@ async function refresh(){
   try{
    batch=MARKET_SYMBOLS;marketCurrentBatch=batch;
    $("updated").textContent="Actualizando cotizaciones…";render();
-   results=await requestYahooBatch(batch);source="Yahoo Finance";
+   results=await requestYahooBatch([...batch,"EURUSD"]);source="Yahoo Finance";
   }catch(yahooError){
    console.warn("Yahoo no disponible, usando Twelve Data:",yahooError.message);
    const start=marketBatchIndex;
@@ -181,13 +184,15 @@ async function refresh(){
    results=await requestMarketBatch(batch);source="Supabase · Twelve Data";
   }
   applyMarketResults(results,source);
+  const fxRes=results.EURUSD;
+  if(source==="Yahoo Finance"&&fxRes?.ok&&Array.isArray(fxRes.values)&&fxRes.values.length){const r=Number(fxRes.values.at(-1).close);if(r>0.5&&r<2){eurusd=r;try{localStorage.setItem(FX_KEY,String(r))}catch{}}}
   let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
   cache.results={...(cache.results||{}),...results};
   cache.updatedAt=Date.now();
   cache.lastBatch=batch;
   try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache))}catch{}
   finishMarketRefresh();
-  $("updated").textContent+=` Próxima actualización automática en ${Math.round(MARKET_REFRESH_INTERVAL/1000)} segundos.`;
+  $("updated").textContent+=(eurusd?` Cambio: 1 € = ${fmt(eurusd,4)} US$.`:"")+` Próxima actualización automática en ${Math.round(MARKET_REFRESH_INTERVAL/1000)} segundos.`;
  }catch(error){
   marketCurrentBatch.forEach(symbol=>{const a=find(symbol);if(a&&!a.updatedAt)a.error=error.message||"Error de conexión"});
   finishMarketRefresh();
@@ -205,13 +210,14 @@ function openTrade(s,side){
  const a=find(s);if(!a||!Number.isFinite(a.p))return toast("No hay cotización externa disponible");
  trade={s,side};$("tradeTitle").textContent=(side==="buy"?"Comprar ":"Vender ")+a.s;$("tradeQuote").textContent=`${a.n} · ${money(a.p,a.cur)} (precio de referencia)`;$("tradeUnits").value=1;calcTotal();$("tradeModal").classList.remove("hidden");
 }
-function calcTotal(){if(!trade)return;const a=find(trade.s),u=Number($("tradeUnits").value)||0;$("tradeTotal").textContent=money(a.p*u,a.cur)}
+function calcTotal(){if(!trade)return;const a=find(trade.s),u=Number($("tradeUnits").value)||0;const eur=toEur(a.p*u,a.cur);$("tradeTotal").textContent=money(a.p*u,a.cur)+(a.cur==="$"&&eur!==null?` ≈ ${money(eur)}`:"")}
 function executeTrade(){
  const a=find(trade.s);if(!a||!Number.isFinite(a.p))return toast("Cotización no disponible");
  const u=Number($("tradeUnits").value),cost=u*a.p;if(!u||u<=0)return toast("Introduce unidades válidas");
+ const costEur=toEur(cost,a.cur);if(costEur===null)return toast("Tipo de cambio EUR/USD no disponible todavía");
  const h=state.holdings[trade.s]||{units:0,avg:a.p};
- if(trade.side==="buy"){if(state.cash<cost)return toast("Saldo virtual insuficiente");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;state.cash-=cost;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}`)}
- else{if(h.units<u)return toast("No tienes tantas unidades");h.units-=u;state.cash+=cost;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}`)}
+ if(trade.side==="buy"){if(state.cash<costEur)return toast("Saldo virtual insuficiente");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;state.cash-=costEur;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
+ else{if(h.units<u)return toast("No tienes tantas unidades");h.units-=u;state.cash+=costEur;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
  state.holdings[trade.s]=h;save();$("tradeModal").classList.add("hidden");render();toast("Operación simulada realizada");
 }
 

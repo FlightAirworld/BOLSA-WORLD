@@ -21,6 +21,10 @@ A) Supabase: despliega la función nueva (no sustituye a market-data)
    - Con CLI:  supabase functions deploy market-data-yahoo --no-verify-jwt
 B) Render: sube index.html y app.js y vuelve a desplegar.
 
+NOVEDAD: cartera y operaciones convertidas a euros con el cambio EUR/USD de Yahoo.
+Si una compra en dólares se hizo antes de esta versión, se descontó sin convertir;
+puedes pulsar «Reiniciar» en Configuración (⚙) para empezar con 10.000 € limpios.
+
 NOTA
 Yahoo no tiene API oficial; es un endpoint público no garantizado. La función
 guarda 5 minutos de caché para no saturarlo. Es solo para simulación y uso
