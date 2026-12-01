@@ -29,3 +29,24 @@ NOTA
 Yahoo no tiene API oficial; es un endpoint público no garantizado. La función
 guarda 5 minutos de caché para no saturarlo. Es solo para simulación y uso
 personal.
+
+AVISOS POR TELEGRAM (ya desplegados en Supabase)
+- Función: supabase/functions/signal-alerts/index.ts
+- Se ejecuta sola cada 30 min, de lunes a viernes, de 07:00 a 21:30 UTC (pg_cron).
+- Avisa cuando una señal pasa a posible compra o venta. El cambio debe repetirse
+  en 2 revisiones seguidas para evitar avisos falsos.
+- Faltan solo dos secretos en Supabase > Edge Functions > Secrets:
+  TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID
+
+
+COMPRAS DE 10 € Y VENTAS SOLO CON GANANCIAS (ya desplegado en Supabase)
+- Cada vez que llega un aviso de POSIBLE COMPRA se deja constancia de una
+  inversión de 10 € (precio, unidades, fecha) en la tabla planned_positions.
+  El aviso de Telegram lo indica ("📝 Constancia: inversión de 10 €...").
+- Avisa de VENDER solo si hay una compra registrada, la señal actual es de
+  venta y el precio está por encima del de compra. Si estás en pérdidas, no
+  se avisa. Al avisar, la posición se marca como cerrada.
+- Cambiar importe o umbral: INVEST_EUR y MIN_GAIN_PCT al inicio de
+  signal-alerts/index.ts.
+- Ojo: 10 € por compra es una simulación de seguimiento; la función no sabe si
+  realmente compraste en Trade Republic.
