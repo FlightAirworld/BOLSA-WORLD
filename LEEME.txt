@@ -1,0 +1,7 @@
+BOLSA WORLD V1
+
+1. Descomprime este ZIP.
+2. Sube index.html, styles.css, app.js y LEEME.txt a la raíz de un repositorio NUEVO llamado BOLSA-WORLD.
+3. En Render crea un Static Site nuevo conectado solo a ese repositorio. Build command vacío; Publish directory: .
+
+Esta versión es una simulación local con precios ficticios. No conecta con mercados reales ni realiza operaciones reales. No mezcles estos archivos con Redecora El Mundo.

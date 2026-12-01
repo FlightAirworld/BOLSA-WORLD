@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOLSA WORLD 🌎</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div><h1>🌎 BOLSA WORLD</h1><p>Tu centro de mercados · Simulación</p></div><span class="pill">MODO SIMULACIÓN</span></header>
+<main>
+<section class="stats">
+<div class="card"><small>SALDO DISPONIBLE</small><strong id="cash">10.000,00 €</strong></div>
+<div class="card"><small>VALOR DE CARTERA</small><strong id="portfolio">0,00 €</strong></div>
+<div class="card"><small>RESULTADO NO REALIZADO</small><strong id="pnl">0,00 €</strong></div>
+</section>
+<section class="panel">
+<div class="toolbar"><h2>Mercados</h2><select id="market"><option value="Todos">Todos los mercados</option><option>España</option><option>Estados Unidos</option><option>Europa</option><option>Criptomonedas</option></select></div>
+<div class="table-wrap"><table><thead><tr><th>Activo</th><th>Mercado</th><th>Precio</th><th>Variación</th><th>Acción</th></tr></thead><tbody id="assets"></tbody></table></div>
+</section>
+<section class="columns">
+<div class="panel"><h2>Mi cartera</h2><div id="holdings">Todavía no tienes activos.</div></div>
+<div class="panel"><h2>Crear alerta</h2><label>Activo<select id="alertAsset"></select></label><label>Condición<select id="condition"><option value="above">Cuando supere</option><option value="below">Cuando baje de</option></select></label><label>Precio objetivo (€)<input id="target" type="number" min="0" step="0.01" placeholder="Ej. 150"></label><button id="addAlert">Crear alerta</button><div id="alerts"></div></div>
+</section>
+<section class="panel"><h2>Actividad</h2><div id="activity">Sin actividad todavía.</div></section>
+<p class="notice">Aviso: esta versión utiliza precios ficticios para practicar. No está conectada a bolsas reales ni permite operar con dinero real.</p>
+</main><script src="app.js"></script>
+</body></html>
