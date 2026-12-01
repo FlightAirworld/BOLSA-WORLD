@@ -23,7 +23,7 @@
     <article><span>RESULTADO NO REALIZADO</span><b id="unrealized">0,00 €</b></article>
     <article><span>RENTABILIDAD</span><b id="return">0,00 %</b></article>
   </section>
-  <nav class="tabs"><button class="tab active" data-tab="markets">Mercados</button><button class="tab" data-tab="portfolioTab">Mi cartera</button><button class="tab" data-tab="signals">Señales</button><button class="tab" data-tab="alerts">Alertas</button><button class="tab" data-tab="history">Actividad</button></nav>
+  <nav class="tabs"><button class="tab active" data-tab="markets">Mercados</button><button class="tab" data-tab="portfolioTab">Mi cartera</button><button class="tab" data-tab="signals">Señales</button><button class="tab" data-tab="alerts">Alertas</button><button class="tab" data-tab="history">Actividad</button><button class="tab" data-tab="strategy">Mi estrategia</button></nav>
   <section id="markets" class="panel active">
     <div class="section-head"><div><p class="eyebrow">SEGUIMIENTO</p><h2>Mercados globales</h2></div><button id="refreshBtn" class="outline">↻ Actualizar</button></div>
     <div class="filters"><button class="filter active" data-market="Todos">Todos</button><button class="filter" data-market="España">España</button><button class="filter" data-market="Estados Unidos">EE. UU.</button><button class="filter" data-market="Europa">Europa</button><button class="filter" data-market="Cripto">Cripto</button></div>
@@ -48,6 +48,37 @@
   <section id="history" class="panel">
     <div class="section-head"><div><p class="eyebrow">REGISTRO</p><h2>Actividad reciente</h2></div></div>
     <div id="historyList" class="list"></div>
+  </section>
+
+  <section id="strategy" class="panel">
+    <div class="section-head"><div><p class="eyebrow">PLAN PERSONAL · 3–12 MESES</p><h2>Mi estrategia BOLSA-WORLD</h2></div><span class="pill">Riesgo moderado</span></div>
+    <div class="strategy-grid">
+      <article class="strategy-stat"><span>CAPITAL INICIAL</span><b>50,00 €</b></article>
+      <article class="strategy-stat"><span>IMPORTE POR COMPRA</span><b>10,00 €</b></article>
+      <article class="strategy-stat"><span>HORIZONTE</span><b>Varios meses</b></article>
+      <article class="strategy-stat"><span>DISPONIBLE PLANIFICADO</span><b>50,00 €</b></article>
+    </div>
+    <div class="strategy-callout">
+      <span class="pill warning">ESTADO ACTUAL: ESPERAR</span>
+      <h3>No hay una orden de compra validada</h3>
+      <p class="muted">Esta pantalla organiza tu plan. Solo se recomendará una entrada cuando haya cotización reciente, historial suficiente, indicadores confirmados y costes revisados. No ejecuta operaciones ni está conectada a Trade Republic.</p>
+    </div>
+    <div class="section-head"><div><p class="eyebrow">LISTA DE VIGILANCIA</p><h2>Activos para analizar</h2></div></div>
+    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>QUÉ BUSCAMOS</th><th>ESTADO</th></tr></thead><tbody>
+      <tr><td class="asset">ETF MSCI World<small>IE00B4L5Y983</small></td><td>Entrada escalonada y costes asumibles</td><td><span class="pill warning">Vigilar</span></td></tr>
+      <tr><td class="asset">Apple<small>AAPL</small></td><td>Tendencia alcista confirmada</td><td><span class="pill">Pendiente de análisis</span></td></tr>
+      <tr><td class="asset">Microsoft<small>MSFT</small></td><td>Recuperación y confirmación técnica</td><td><span class="pill">Pendiente de análisis</span></td></tr>
+      <tr><td class="asset">NVIDIA<small>NVDA</small></td><td>Evitar entradas por sobrecompra</td><td><span class="pill">Pendiente de análisis</span></td></tr>
+    </tbody></table></div>
+    <div class="section-head"><div><p class="eyebrow">REGLAS DE DECISIÓN</p><h2>Antes de recomendar comprar</h2></div></div>
+    <ul class="strategy-rules">
+      <li>Cotización reciente y fuente identificada; si faltan datos, no hay señal.</li>
+      <li>RSI, MACD y medias móviles alineados, con tendencia y volumen como confirmación.</li>
+      <li>Comprobar el coste total, diferencial y posibilidad de compra fraccionada en Trade Republic.</li>
+      <li>No comprar si las comisiones hacen desproporcionado el coste de una operación de 10 €.</li>
+      <li>Revisar semanalmente; el horizonte de varios meses no evita el riesgo de perder capital.</li>
+    </ul>
+    <div class="notice"><b>Nota sobre costes:</b> las compras puntuales pueden tener un coste externo de liquidación. Consulta siempre la pantalla de costes de Trade Republic antes de confirmar. BOLSA-WORLD no transmite órdenes ni garantiza rentabilidad.</div>
   </section>
   <footer><span>🌎 BOLSA WORLD V2</span><span>Simulación · No ejecuta operaciones reales</span></footer>
 </main>
