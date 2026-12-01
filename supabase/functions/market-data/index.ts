@@ -9,11 +9,18 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-const SYMBOLS: Record<string, string> = {
-  AAPL: "AAPL",
-  NVDA: "NVDA",
-  MSFT: "MSFT",
-  IWDA: "IWDA:AMS",
+// Símbolo + mercado para evitar ambigüedades entre bolsas.
+const SYMBOLS: Record<string, { symbol: string; mic_code?: string }> = {
+  AAPL: { symbol: "AAPL" },
+  NVDA: { symbol: "NVDA" },
+  MSFT: { symbol: "MSFT" },
+  IWDA: { symbol: "IWDA", mic_code: "XAMS" },
+  SAN: { symbol: "SAN", mic_code: "XMAD" },
+  IBE: { symbol: "IBE", mic_code: "XMAD" },
+  ITX: { symbol: "ITX", mic_code: "XMAD" },
+  ASML: { symbol: "ASML", mic_code: "XAMS" },
+  SAP: { symbol: "SAP", mic_code: "XETR" },
+  AIR: { symbol: "AIR", mic_code: "XPAR" },
 };
 
 Deno.serve(async (req: Request) => {
@@ -33,7 +40,7 @@ Deno.serve(async (req: Request) => {
     const symbols = [...new Set(requested
       .filter((s: unknown): s is string => typeof s === "string")
       .map((s: string) => s.trim().toUpperCase())
-      .filter((s: string) => Object.hasOwn(SYMBOLS, s)))].slice(0, 4);
+      .filter((s: string) => Object.hasOwn(SYMBOLS, s)))].slice(0, 10);
 
     if (!symbols.length) {
       return new Response(JSON.stringify({ error: "No hay símbolos válidos" }), { status: 400, headers: corsHeaders });
@@ -41,8 +48,10 @@ Deno.serve(async (req: Request) => {
 
     const results: Record<string, unknown> = {};
     for (const symbol of symbols) {
+      const instrument = SYMBOLS[symbol];
       const url = new URL("https://api.twelvedata.com/time_series");
-      url.searchParams.set("symbol", SYMBOLS[symbol]);
+      url.searchParams.set("symbol", instrument.symbol);
+      if (instrument.mic_code) url.searchParams.set("mic_code", instrument.mic_code);
       url.searchParams.set("interval", "1day");
       url.searchParams.set("outputsize", "100");
       url.searchParams.set("apikey", apiKey);
