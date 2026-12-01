@@ -15,7 +15,7 @@ const DEMO=[
 ];
 
 const SUPABASE_URL="https://fhdhylystuhpzifxorer.supabase.co";
-const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZoZGh5bHlzdHVocHppZnhvcmVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDA1NTcsImV4cCI6MjExMTcxNjU1N30.1w8q3fAU4YR_vVtU9_U4hqAvc9zF3dosIhvE4MzLOfg";
+const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInJlZiI6ImZoZGh5bHlzdHVocHppZnhvcmVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDA1NTcsImV4cCI6MjExMTcxNjU1N30.1w8q3fAU4YR_vVtU9_U4hqAvc9zF3dosIhvE4MzLOfg";
 const KEY="bolsaworld_v2_state";
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||{cash:10000,holdings:{},alerts:[],history:[]};
 let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),market="Todos",trade=null;
@@ -83,8 +83,7 @@ function render(){
 
 async function refresh(){
  assets.forEach(a=>{a.p=null;a.c=null;a.indicators=null;a.source="Sin datos";a.updatedAt=null;a.error=null});
- let live=0;
- const symbols=["AAPL","NVDA","MSFT","IWDA"];
+ const symbols=["AAPL","NVDA","MSFT","IWDA","SAN","IBE","ITX","ASML","SAP","AIR"];
  try{
   const response=await fetch(`${SUPABASE_URL}/functions/v1/market-data`,{
    method:"POST",
@@ -102,7 +101,7 @@ async function refresh(){
    const price=closes.at(-1),previous=closes.at(-2),ind=calculateIndicators(closes);
    if(!ind){asset.error="No se pudieron calcular los indicadores";continue}
    asset.p=price;asset.c=previous>0?((price-previous)/previous)*100:null;asset.indicators=ind;
-   asset.source="Supabase · Twelve Data";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");live++;
+   asset.source="Supabase · Twelve Data";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");
   }
  }catch(error){
   for(const symbol of symbols){const a=find(symbol);if(a)a.error=error.message||"Error de conexión con Supabase"}
@@ -113,7 +112,7 @@ async function refresh(){
   const response=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=usd&include_24hr_change=true`);
   if(!response.ok)throw new Error(`CoinGecko HTTP ${response.status}`);
   const data=await response.json();
-  coins.forEach(a=>{const q=data[a.cg],price=Number(q?.usd);if(Number.isFinite(price)&&price>0){a.p=price;a.c=Number.isFinite(Number(q.usd_24h_change))?Number(q.usd_24h_change):null;a.source="CoinGecko";a.updatedAt=new Date().toLocaleString("es-ES");a.error=null;live++}else{a.error="Cotización no disponible"}});
+  coins.forEach(a=>{const q=data[a.cg],price=Number(q?.usd);if(Number.isFinite(price)&&price>0){a.p=price;a.c=Number.isFinite(Number(q.usd_24h_change))?Number(q.usd_24h_change):null;a.source="CoinGecko";a.updatedAt=new Date().toLocaleString("es-ES");a.error=null}else{a.error="Cotización no disponible"}});
  }catch(error){coins.forEach(a=>a.error=error.message||"CoinGecko no disponible")}
  const actual=assets.filter(a=>Number.isFinite(a.p)&&["Supabase · Twelve Data","CoinGecko"].includes(a.source)).length;
  $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
