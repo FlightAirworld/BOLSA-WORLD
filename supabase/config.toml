@@ -1,2 +1,2 @@
 [functions.market-data]
-verify_jwt = true
+verify_jwt = false
