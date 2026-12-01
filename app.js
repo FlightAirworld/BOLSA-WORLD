@@ -149,31 +149,61 @@ function notifyBuySignals(){
  save();
 }
 
-async function refresh(){
- assets.forEach(a=>{a.p=null;a.c=null;a.indicators=null;a.source="Sin datos";a.updatedAt=null;a.error=null});
- const symbols=["AAPL","NVDA","MSFT","IWDA","SAN","IBE","ITX","ASML","SAP","AIR"];
- try{
-  const response=await fetch(`${SUPABASE_URL}/functions/v1/market-data`,{
-   method:"POST",
-   headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
-   body:JSON.stringify({symbols})
-  });
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||`Supabase HTTP ${response.status}`);
-  for(const symbol of symbols){
-   const asset=find(symbol),result=data.results?.[symbol];
-   if(!asset)continue;
-   if(!result?.ok||!Array.isArray(result.values)){asset.error=result?.error||"Datos no disponibles";continue}
-   const rows=result.values,closes=rows.map(x=>Number(x.close)).filter(v=>Number.isFinite(v)&&v>0);
-   if(closes.length<35){asset.error="Historial diario insuficiente";continue}
-   const price=closes.at(-1),previous=closes.at(-2),ind=calculateIndicators(closes);
-   if(!ind){asset.error="No se pudieron calcular los indicadores";continue}
-   asset.p=price;asset.c=previous>0?((price-previous)/previous)*100:null;asset.indicators=ind;
-   asset.source="Supabase · Twelve Data";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");
-  }
- }catch(error){
-  for(const symbol of symbols){const a=find(symbol);if(a)a.error=error.message||"Error de conexión con Supabase"}
+const MARKET_CACHE_KEY="bolsaworld_market_cache_v1";
+const MARKET_SYMBOLS=["AAPL","NVDA","MSFT","IWDA","SAN","IBE","ITX","ASML","SAP","AIR"];
+
+function applyMarketResults(results){
+ for(const [symbol,result] of Object.entries(results||{})){
+  const asset=find(symbol);if(!asset)continue;
+  if(!result?.ok||!Array.isArray(result.values)){asset.error=result?.error||"Datos no disponibles";continue}
+  const rows=result.values,closes=rows.map(x=>Number(x.close)).filter(v=>Number.isFinite(v)&&v>0);
+  if(closes.length<35){asset.error="Historial diario insuficiente";continue}
+  const price=closes.at(-1),previous=closes.at(-2),ind=calculateIndicators(closes);
+  if(!ind){asset.error="No se pudieron calcular los indicadores";continue}
+  asset.p=price;asset.c=previous>0?((price-previous)/previous)*100:null;asset.indicators=ind;
+  asset.source="Supabase · Twelve Data";asset.updatedAt=rows.at(-1).datetime||new Date().toLocaleString("es-ES");asset.error=null;
  }
+}
+
+async function requestMarketBatch(symbols){
+ const response=await fetch(`${SUPABASE_URL}/functions/v1/market-data`,{
+  method:"POST",
+  headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
+  body:JSON.stringify({symbols})
+ });
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||`Supabase HTTP ${response.status}`);
+ return data.results||{};
+}
+
+function finishMarketRefresh(){
+ const actual=assets.filter(a=>Number.isFinite(a.p)&&["Supabase · Twelve Data","CoinGecko"].includes(a.source)).length;
+ $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
+ checkAlerts();notifyBuySignals();render();
+}
+
+let marketRemainderScheduled=false;
+function scheduleMarketRemainder(symbols,wait){
+ if(marketRemainderScheduled||!symbols.length)return;
+ marketRemainderScheduled=true;
+ setTimeout(()=>{marketRemainderScheduled=false;refreshRemaining(symbols)},wait);
+}
+
+async function refreshRemaining(symbols){
+ if(!symbols.length)return;
+ try{
+  const results=await requestMarketBatch(symbols);
+  applyMarketResults(results);
+  let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
+  cache.results={...(cache.results||{}),...results};cache.nextSymbols=[];
+  cache.updatedAt=Date.now();localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
+ }catch(error){
+  symbols.forEach(s=>{const a=find(s);if(a)a.error=error.message||"Error de conexión"});
+ }
+ finishMarketRefresh();
+}
+
+async function refresh(){
  const coins=assets.filter(a=>a.cg);
  try{
   const ids=coins.map(a=>a.cg).join(",");
@@ -182,9 +212,42 @@ async function refresh(){
   const data=await response.json();
   coins.forEach(a=>{const q=data[a.cg],price=Number(q?.usd);if(Number.isFinite(price)&&price>0){a.p=price;a.c=Number.isFinite(Number(q.usd_24h_change))?Number(q.usd_24h_change):null;a.source="CoinGecko";a.updatedAt=new Date().toLocaleString("es-ES");a.error=null}else{a.error="Cotización no disponible"}});
  }catch(error){coins.forEach(a=>a.error=error.message||"CoinGecko no disponible")}
- const actual=assets.filter(a=>Number.isFinite(a.p)&&["Supabase · Twelve Data","CoinGecko"].includes(a.source)).length;
- $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
- checkAlerts();notifyBuySignals();render();toast(`${actual} activos con datos externos`);
+
+ let cache={};try{cache=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||"{}")}catch{}
+ const age=Date.now()-(Number(cache.updatedAt)||0);
+ if(cache.results&&age<65000){
+  applyMarketResults(cache.results);
+  if(Array.isArray(cache.nextSymbols)&&cache.nextSymbols.length){
+   const wait=Math.max(1000,65000-age);
+   $("updated").textContent="Datos parciales en caché; completando el resto de activos en el siguiente minuto.";
+   render();
+   scheduleMarketRemainder(cache.nextSymbols,wait);
+   return;
+  }
+  finishMarketRefresh();return;
+ }
+
+ assets.filter(a=>!a.cg).forEach(a=>{a.p=null;a.c=null;a.indicators=null;a.source="Sin datos";a.updatedAt=null;a.error=null});
+ const firstBatch=MARKET_SYMBOLS.slice(0,7),remaining=MARKET_SYMBOLS.slice(7);
+ try{
+  const results=await requestMarketBatch(firstBatch);
+  applyMarketResults(results);
+  cache={updatedAt:Date.now(),results,nextSymbols:remaining};
+  localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
+  finishMarketRefresh();
+  if(remaining.length){
+   $("updated").textContent+=" El resto de acciones se consultará tras el reinicio del límite de créditos (aprox. 1 minuto).";
+   scheduleMarketRemainder(remaining,65000);
+  }
+ }catch(error){
+  firstBatch.forEach(s=>{const a=find(s);if(a)a.error=error.message||"Error de conexión"});
+  cache={updatedAt:Date.now(),results:{},nextSymbols:MARKET_SYMBOLS};
+  localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify(cache));
+  finishMarketRefresh();
+  $("updated").textContent="Twelve Data ha limitado las consultas. Se volverá a intentar tras esperar un minuto.";
+  scheduleMarketRemainder(MARKET_SYMBOLS,65000);
+ }
+ toast("Consulta de mercados iniciada");
 }
 function checkAlerts(){
  state.alerts.forEach(x=>{const a=find(x.s);if(a&&Number.isFinite(a.p)&&!x.hit&&((x.dir==="above"&&a.p>=x.price)||(x.dir==="below"&&a.p<=x.price))){x.hit=true;log("Alerta activada",`${a.s} alcanzó ${money(a.p,a.cur)}`);toast(`Alerta: ${a.s} alcanzó el objetivo`)}});
