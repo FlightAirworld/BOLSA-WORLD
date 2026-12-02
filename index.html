@@ -11,24 +11,11 @@
   <form id="loginForm" class="login-card">
     <p class="eyebrow">ACCESO PRIVADO</p>
     <h1>Bienvenido a <em>BOLSA-WORLD</em></h1>
-    <p class="muted">Inicia sesión con la cuenta autorizada para consultar tu panel y tus registros de Telegram.</p>
-    <label for="loginEmail">Correo electrónico</label>
-    <input id="loginEmail" type="email" autocomplete="username" required value="toniromerorodriguez@gmail.com">
-    <label for="loginPassword">Contraseña</label>
-    <input id="loginPassword" type="password" autocomplete="current-password" required>
-    <button class="primary-button" type="submit">Entrar</button>
+    <p class="muted">Solo la cuenta propietaria puede entrar. Te enviaremos un enlace de acceso a tu correo; no necesitas contraseña.</p>
+    <label for="loginEmail">Correo autorizado</label>
+    <input id="loginEmail" type="email" autocomplete="email" readonly required value="toniromerorodriguez@gmail.com">
+    <button class="primary-button" type="submit">Enviarme enlace de acceso</button>
     <p id="authMessage" class="tiny muted" role="status" aria-live="polite">Acceso reservado a la cuenta propietaria.</p>
-  </form>
-  <form id="resetForm" class="login-card" hidden>
-    <p class="eyebrow">RECUPERAR ACCESO</p>
-    <h1>Crear nueva <em>contraseña</em></h1>
-    <p class="muted">Introduce tu nueva contraseña para BOLSA-WORLD.</p>
-    <label for="newPassword">Nueva contraseña</label>
-    <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
-    <label for="confirmPassword">Repetir contraseña</label>
-    <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>
-    <button class="primary-button" type="submit">Guardar contraseña</button>
-    <p id="resetMessage" class="tiny muted" role="status" aria-live="polite">La contraseña debe tener al menos 8 caracteres.</p>
   </form>
 </section>
 <main id="privatePanel" class="wrap" hidden>
