@@ -6,17 +6,17 @@
 //   TELEGRAM_CHAT_ID    -> tu identificador de chat
 // Es una señal técnica sencilla: no es una recomendación de inversión.
 
-const ASSETS: Record<string, { y: string; n: string; cur: string }> = {
-  AAPL: { y: "AAPL", n: "Apple", cur: "US$" },
-  NVDA: { y: "NVDA", n: "NVIDIA", cur: "US$" },
-  MSFT: { y: "MSFT", n: "Microsoft", cur: "US$" },
-  SAN: { y: "SAN.MC", n: "Banco Santander", cur: "€" },
-  IBE: { y: "IBE.MC", n: "Iberdrola", cur: "€" },
-  ITX: { y: "ITX.MC", n: "Inditex", cur: "€" },
-  ASML: { y: "ASML.AS", n: "ASML", cur: "€" },
-  SAP: { y: "SAP.DE", n: "SAP", cur: "€" },
-  AIR: { y: "AIR.PA", n: "Airbus", cur: "€" },
-  IWDA: { y: "IWDA.AS", n: "iShares Core MSCI World", cur: "€" },
+const ASSETS: Record<string, { y: string; n: string; cur: string; isin: string }> = {
+  AAPL: { y: "AAPL", n: "Apple", cur: "US$", isin: "US0378331005" },
+  NVDA: { y: "NVDA", n: "NVIDIA", cur: "US$", isin: "US67066G1040" },
+  MSFT: { y: "MSFT", n: "Microsoft", cur: "US$", isin: "US5949181045" },
+  SAN: { y: "SAN.MC", n: "Banco Santander", cur: "€", isin: "ES0113900J37" },
+  IBE: { y: "IBE.MC", n: "Iberdrola", cur: "€", isin: "ES0144580Y14" },
+  ITX: { y: "ITX.MC", n: "Inditex", cur: "€", isin: "ES0148396007" },
+  ASML: { y: "ASML.AS", n: "ASML", cur: "€", isin: "NL0010273215" },
+  SAP: { y: "SAP.DE", n: "SAP", cur: "€", isin: "DE0007164600" },
+  AIR: { y: "AIR.PA", n: "Airbus", cur: "€", isin: "NL0000235190" },
+  IWDA: { y: "IWDA.AS", n: "iShares Core MSCI World", cur: "€", isin: "IE00B4L5Y983" },
 };
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const CONFIRM_RUNS = 2; // la nueva señal debe verse en 2 revisiones seguidas (evita avisos falsos por ruido)
@@ -181,7 +181,7 @@ export async function handler(req: Request) {
       rows.push({ symbol: sym, signal, candidate, runs, updated_at: new Date().toISOString() });
       const pos = positions[sym];
       const price = ind.price;
-      const head = (t: string) => `${t} · ${sym} (${a.n})\nPrecio: ${nf.format(price)} ${a.cur} · RSI ${nf.format(ind.rsi)}`;
+      const head = (t: string) => `${t} · ${sym} (${a.n})\nISIN: ${a.isin} (búscalo por el ISIN en Trade Republic)\nPrecio: ${nf.format(price)} ${a.cur} · RSI ${nf.format(ind.rsi)}`;
       if (notify && ind.signal === "buy") {
         let note = "";
         if (!pos) {
