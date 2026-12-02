@@ -1,86 +1,31 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090d18">
-  <title>BOLSA WORLD 🌎 V2</title>
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090d18"><title>BOLSA WORLD · Inversiones</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar">
-  <a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>ANÁLISIS · SIMULACIÓN</small></span></a>
-  <div class="top-actions"><span id="connection" class="pill">● Esperando datos externos</span><button id="settingsBtn" class="iconbtn" aria-label="Configuración">⚙</button></div>
-</header>
+<header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE INVERSIONES</small></span></a><span id="connection" class="pill">Conexiones pendientes de validar</span></header>
 <main class="wrap">
-  <section class="hero">
-    <div><p class="eyebrow">CENTRO DE MERCADOS</p><h1>Tu mercado.<br><em>Tu estrategia.</em></h1><p class="muted">Analiza activos, sigue tendencias y practica sin arriesgar dinero real.</p></div>
-    <div class="hero-stat"><span>CAPITAL VIRTUAL</span><strong id="cashHero">10.000,00 €</strong><small>Cuenta de simulación</small></div>
-  </section>
-  <section class="stats">
-    <article><span>EFECTIVO</span><b id="cash">10.000,00 €</b></article>
-    <article><span>VALOR CARTERA</span><b id="portfolio">0,00 €</b></article>
-    <article><span>RESULTADO NO REALIZADO</span><b id="unrealized">0,00 €</b></article>
-    <article><span>RENTABILIDAD</span><b id="return">0,00 %</b></article>
-  </section>
-  <nav class="tabs"><button class="tab active" data-tab="markets">Mercados</button><button class="tab" data-tab="portfolioTab">Mi cartera</button><button class="tab" data-tab="botTab">Bot Telegram</button><button class="tab" data-tab="signals">Señales</button><button class="tab" data-tab="alerts">Alertas</button><button class="tab" data-tab="history">Actividad</button><button class="tab" data-tab="strategy">Mi estrategia</button></nav>
-  <section id="markets" class="panel active">
-    <div class="section-head"><div><p class="eyebrow">SEGUIMIENTO AUTOMÁTICO</p><h2>Mercados globales</h2></div><span class="pill">Actualización automática</span></div>
-    <div class="filters"><button class="filter active" data-market="Todos">Todos</button><button class="filter" data-market="España">España</button><button class="filter" data-market="Estados Unidos">EE. UU.</button><button class="filter" data-market="Europa">Europa</button><button class="filter" data-market="Cripto">Cripto</button></div>
-    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>MERCADO</th><th>PRECIO</th><th>CAMBIO</th><th>PUNTOS</th><th>FUENTE</th><th></th></tr></thead><tbody id="marketRows"></tbody></table></div>
-    <p id="updated" class="tiny muted">Los precios se actualizan automáticamente por turnos. «—» significa que no hay datos verificados.</p>
-  </section>
-  <section id="portfolioTab" class="panel">
-    <div class="section-head"><div><p class="eyebrow">SIMULADOR</p><h2>Mi cartera</h2></div><button id="resetBtn" class="outline danger">Reiniciar simulación</button></div>
-    <div id="audit"></div>
-    <div id="portfolioControl" class="portfolio-control"></div>
-    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO MEDIO</th><th>VALOR ACTUAL</th><th>RESULTADO</th></tr></thead><tbody id="portfolioRows"></tbody></table></div>
-    <p class="tiny muted">Las operaciones son virtuales y se guardan en este navegador.</p>
-  </section>
-  <section id="botTab" class="panel">
-    <div class="section-head"><div><p class="eyebrow">SEGUIMIENTO REAL · TELEGRAM</p><h2>Posiciones del bot</h2></div><span class="pill">Solo lectura</span></div>
-    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO COMPRA</th><th>PRECIO ACTUAL</th><th>RESULTADO</th><th>ESTADO</th><th>FECHA</th></tr></thead><tbody id="botRows"></tbody></table></div>
-    <p class="tiny muted">Estas posiciones las anotas tú desde Telegram con /compre y /vendi (también aparecen las constancias simuladas, si las activas). Es independiente de la simulación de 10.000 €. El resultado «neto» descuenta 1 € de comisión por operación.</p>
-  </section>
-  <section id="signals" class="panel">
-    <div class="section-head"><div><p class="eyebrow">PUNTUACIÓN TÉCNICA · 0 A 100</p><h2>Señales y decisiones automáticas</h2></div><label class="auto-toggle"><input id="autoTradeToggle" type="checkbox"> Activar compra/venta automática (solo cartera virtual)</label></div>
-    <p class="tiny muted">La puntuación combina tendencia (30 %), RSI (25 %), MACD (25 %) y momentum a 5 sesiones (20 %). Compra desde 80; venta hasta 20. Las operaciones usan 20 € por compra y venden la posición completa. No repite compras del mismo activo durante 24 horas. Requiere cotización externa y señales técnicas concordantes.</p>
-    <div id="signalCards" class="signal-grid"></div>
-    <p class="tiny muted">Análisis orientativo con cierres diarios completos (la vela del día en curso no cuenta): RSI(14), MACD(12,26,9) y SMA(20). No predice el futuro ni garantiza resultados.</p>
-  </section>
-  <section id="alerts" class="panel">
-    <div class="section-head"><div><p class="eyebrow">AVISOS PERSONALIZADOS</p><h2>Mis alertas</h2></div></div>
-    <form id="alertForm" class="inline-form"><label>Activo<select id="alertSymbol"></select></label><label>Condición<select id="alertDirection"><option value="above">Precio por encima de</option><option value="below">Precio por debajo de</option></select></label><label>Precio objetivo<input id="alertPrice" type="number" min="0.000001" step="any" required placeholder="Ej. 150"></label><button class="primary">Crear alerta</button></form>
-    <div id="alertList" class="list"></div>
-  </section>
-  <section id="history" class="panel">
-    <div class="section-head"><div><p class="eyebrow">REGISTRO</p><h2>Actividad reciente</h2></div></div>
-    <div id="historyList" class="list"></div>
-  </section>
-  <section id="strategy" class="panel">
-    <div class="section-head"><div><p class="eyebrow">SIMULACIÓN · 10.000 € VIRTUALES</p><h2>Estrategia de práctica BOLSA-WORLD</h2></div><span class="pill">Riesgo moderado</span></div>
-    <div class="strategy-grid">
-      <article class="strategy-stat"><span>CAPITAL VIRTUAL INICIAL</span><b>10.000,00 €</b></article>
-      <article class="strategy-stat"><span>DINERO REAL</span><b>0,00 €</b></article>
-      <article class="strategy-stat"><span>HORIZONTE</span><b>Varios meses</b></article>
-      <article class="strategy-stat"><span>TIPO DE OPERACIONES</span><b>Simuladas</b></article>
-    </div>
-    <div class="strategy-callout"><span class="pill warning">ESTADO ACTUAL: ESPERAR</span><h3>Solo operaciones de simulación</h3><p class="muted">Esta pantalla sirve para practicar con los 10.000 € virtuales. No utiliza dinero real ni está conectada a Trade Republic.</p></div>
-    <div class="section-head"><div><p class="eyebrow">LISTA DE VIGILANCIA</p><h2>Activos para analizar</h2></div></div>
-    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>QUÉ BUSCAMOS</th><th>ESTADO</th></tr></thead><tbody>
-      <tr><td class="asset">ETF MSCI World<small>IE00B4L5Y983</small></td><td>Entrada escalonada y costes asumibles</td><td><span class="pill warning">Vigilar</span></td></tr>
-      <tr><td class="asset">Apple<small>AAPL</small></td><td>Tendencia alcista confirmada</td><td><span class="pill">Pendiente de análisis</span></td></tr>
-      <tr><td class="asset">Microsoft<small>MSFT</small></td><td>Recuperación y confirmación técnica</td><td><span class="pill">Pendiente de análisis</span></td></tr>
-      <tr><td class="asset">NVIDIA<small>NVDA</small></td><td>Evitar entradas por sobrecompra</td><td><span class="pill">Pendiente de análisis</span></td></tr>
-    </tbody></table></div>
-    <div class="section-head"><div><p class="eyebrow">REGLAS DE DECISIÓN</p><h2>Antes de practicar una operación</h2></div></div>
-    <ul class="strategy-rules"><li>Cotización reciente y fuente identificada; si faltan datos, no hay señal.</li><li>RSI, MACD y medias móviles alineados, con tendencia y volumen como confirmación.</li><li>Comprobar el coste total, diferencial y posibilidad de compra fraccionada.</li><li>No comprar si los costes hacen desproporcionada la operación.</li><li>Revisar semanalmente; el horizonte de varios meses no elimina el riesgo de pérdida.</li></ul>
-    <div class="notice"><b>Nota:</b> BOLSA-WORLD no utiliza dinero real ni transmite órdenes. El saldo inicial de 10.000 € es exclusivamente virtual y las operaciones de esta web son simuladas.</div>
-  </section>
-  <footer><span>🌎 BOLSA WORLD V2</span><span>Simulación · No ejecuta operaciones reales</span></footer>
-</main>
-<div id="tradeModal" class="modal hidden"><div class="modal-card"><button class="close" id="closeTrade">×</button><p class="eyebrow">OPERACIÓN SIMULADA</p><h2 id="tradeTitle">Comprar activo</h2><p id="tradeQuote" class="muted"></p><label>Unidades<input id="tradeUnits" type="number" min="0.000001" step="any" value="1"></label><p class="trade-total">Total estimado <b id="tradeTotal">—</b></p><div class="modal-actions"><button id="confirmTrade" class="primary">Confirmar</button><button id="cancelTrade" class="outline">Cancelar</button></div></div></div>
-<div id="settingsModal" class="modal hidden"><div class="modal-card settings-card"><button class="close" id="closeSettings">×</button><p class="eyebrow">CONFIGURACIÓN</p><h2>Conexión de datos protegida</h2><p class="muted">BOLSA-WORLD consulta Yahoo Finance (y Twelve Data como reserva) a través de funciones de Supabase. Las claves privadas permanecen guardadas en los secretos de Supabase y no se introduce ni se guarda en este navegador.</p><div class="notice"><b>Privacidad:</b> la clave pública de Supabase que utiliza la web no permite acceder como administrador. Nunca publiques la clave secreta de Twelve Data ni la clave service_role.</div><div class="settings-actions"><button id="resetBtn2" class="outline danger">Reiniciar simulación</button><button id="closeSettingsInfo" class="primary">Entendido</button></div></div></div>
-<div id="toast" class="toast"></div>
-<script src="app.js"></script>
+<section class="hero"><div><p class="eyebrow">CENTRO PERSONAL DE INVERSIONES</p><h1>Tus inversiones.<br><em>En un solo lugar.</em></h1><p class="muted">Panel personal para Kraken y Trade Republic, con seguimiento de tus registros de Telegram.</p></div><div class="hero-mark"><span>2</span><small>PLATAFORMAS</small></div></section>
+<section class="section-head"><div><p class="eyebrow">TUS CUENTAS</p><h2>Plataformas de inversión</h2></div></section>
+<section class="accounts">
+<article class="account-card"><div class="account-top"><div class="provider-icon kraken">K</div><span class="pill pending">Pendiente de validar</span></div><h2>Kraken</h2><p class="muted">Criptomonedas · Mercado Spot</p><p class="account-description">La conexión se realizará desde Supabase. Las claves API nunca se exponen en el navegador. La consulta de saldo se probará antes de habilitar órdenes reales.</p><a class="primary" href="https://pro.kraken.com/" target="_blank" rel="noopener">Abrir Kraken Pro</a></article>
+<article class="account-card"><div class="account-top"><div class="provider-icon trade">TR</div><span class="pill pending">Importación pendiente</span></div><h2>Trade Republic</h2><p class="muted">Acciones · ETF · Cripto</p><p class="account-description">Importación de extractos CSV para consultar tu cartera. No se utilizarán conexiones no oficiales ni se enviarán órdenes desde BOLSA-WORLD.</p><a class="primary" href="https://traderepublic.com/" target="_blank" rel="noopener">Abrir Trade Republic</a></article>
+</section>
+<section class="section-head portfolio-heading"><div><p class="eyebrow">VISIÓN CONJUNTA</p><h2>Cartera total</h2></div><span class="pill pending">Esperando conexiones verificadas</span></section>
+<section class="empty-state"><div class="empty-icon">↗</div><h3>Todavía no hay datos verificados</h3><p class="muted">Aquí se mostrarán los activos y saldos reales cuando terminemos de conectar Kraken e implementar la importación de Trade Republic. No se inventan saldos ni operaciones.</p></section>
+<section class="telegram-section" id="telegram"><div class="section-head"><div><p class="eyebrow">SEGUIMIENTO · TELEGRAM</p><h2>Registros de Telegram</h2></div><span class="pill">Se conserva</span></div>
+<p class="muted telegram-help">Se mantienen tus registros introducidos mediante los comandos <code>/compre</code> y <code>/vendi</code>. Esta sección es independiente de las conexiones de trading y no ejecuta órdenes.</p>
+<div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO COMPRA</th><th>PRECIO ACTUAL</th><th>RESULTADO</th><th>ESTADO</th><th>FECHA</th></tr></thead><tbody id="telegramRows"><tr><td colspan="7" class="muted">Cargando registros de Telegram…</td></tr></tbody></table></div>
+<p id="telegramStatus" class="tiny muted">Consultando los registros guardados.</p></section>
+<section class="section-head"><div><p class="eyebrow">SEGURIDAD</p><h2>Estado de la plataforma</h2></div></section>
+<section class="security-list">
+<div><span class="dot pending-dot"></span><span><b>Kraken</b><small>Conexión de lectura pendiente de validación. No se transmiten órdenes.</small></span></div>
+<div><span class="dot pending-dot"></span><span><b>Trade Republic</b><small>Importación CSV pendiente. Sin automatizaciones ni acceso de terceros.</small></span></div>
+<div><span class="dot good-dot"></span><span><b>Sin simulaciones de inversión</b><small>Se han retirado del nuevo panel los saldos virtuales y las operaciones ficticias.</small></span></div>
+</section>
+<footer><span>🌎 BOLSA WORLD</span><span>Kraken · Trade Republic · Telegram</span></footer>
+</main><script src="app.js"></script>
 </body></html>

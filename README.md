@@ -1,2 +1,12 @@
 # BOLSA-WORLD
-Plataforma de análisis bursátil y simulación.
+Panel personal para Kraken y Trade Republic, conservando el seguimiento de anotaciones de Telegram.
+
+## Cambios de esta versión
+- Retira la cartera virtual de 10.000 €, las operaciones ficticias, el reinicio del simulador y el trading automático simulado.
+- Elimina las pestañas de práctica, estrategia y órdenes simuladas.
+- Conserva la lectura de posiciones anotadas desde Telegram (`/compre` y `/vendi`) mediante la función existente `bot-positions`.
+- Telegram se presenta como registro/seguimiento y no ejecuta órdenes.
+- Kraken: conexión segura de backend pendiente de validar; no poner secretos en el navegador.
+- Trade Republic: importación CSV pendiente; no se usan integraciones no oficiales.
+- No se borran tablas, datos ni funciones de Telegram en Supabase.
+- No se habilitan órdenes reales hasta implementar autenticación privada, controles de riesgo y pruebas.
