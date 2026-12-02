@@ -25,7 +25,7 @@ export function confirmSignal(prev: SignalState | null, sig: Signal, n = CFG.CON
 }
 
 export interface Position {
-  id?: number; symbol: string; source: string; buy_price: number; units: number; invest_eur: number;
+  id?: number | string; symbol: string; source: string; buy_price: number; units: number; invest_eur: number;
   sell_alerted: boolean; last_loss_step: number; target_alerted: boolean;
 }
 export type PosEvent = "sell" | "loss" | "target";
