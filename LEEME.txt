@@ -1,52 +1,63 @@
-BOLSA WORLD — actualización: todos los activos con datos
-=========================================================
+BOLSA WORLD — versión con las 8 mejoras
+=======================================
 
-QUÉ SE HA CORREGIDO
-1. Error "notifyBuySignals is not defined": la función no existía y bloqueaba
-   el repintado de la pantalla tras cada consulta. Ahora existe (avisa cuando
-   una señal cambia a compra/venta) y la actualización ya no puede quedarse
-   a medias.
-2. Nueva fuente gratuita y sin clave: Yahoo Finance. Cubre España (SAN, IBE,
-   ITX), Europa (ASML, SAP, AIR, IWDA) y EE. UU. Se consultan los 10 activos
-   de una vez cada 65 s (antes, 4 por turno).
-3. Precios de Europa en euros y de EE. UU. en dólares (se toma la moneda
-   que devuelve Yahoo).
-4. Si la nueva función no está disponible, la web usa Twelve Data como antes.
+IMPORTANTE ANTES DE DESPLEGAR
+Este zip traía market-data-yahoo/index.ts y signal-alerts/index.ts VACÍOS (1 byte).
+Se han reescrito desde cero según lo que describía el LEEME anterior. Si ya tienes
+desplegada una versión que funciona, compárala antes de sustituirla. Las tablas son
+NUEVAS (bw_positions, bw_signal_state): las posiciones que tuvieras en planned_positions
+no se leen. Si quieres migrarlas, pásame el esquema de esa tabla.
 
-PASOS PARA ACTIVARLO
-A) Supabase: despliega la función nueva (no sustituye a market-data)
-   supabase/functions/market-data-yahoo/index.ts
-   - Nombre de la función: market-data-yahoo
-   - "Verify JWT" desactivado (igual que market-data).
-   - Con CLI:  supabase functions deploy market-data-yahoo --no-verify-jwt
-B) Render: sube index.html y app.js y vuelve a desplegar.
+QUÉ CAMBIA (por número de mejora)
+1. Cuadre de la simulación: la web guarda el coste de cada compra en euros y el beneficio
+   realizado. Si detecta una cartera antigua, en «Mi cartera» muestra un aviso con
+   «Corregir cuadre» (estima el efectivo descontado de más por compras en dólares) o
+   «Dejar como está». Hasta elegir, las operaciones nuevas están bloqueadas.
+   «Reiniciar simulación» también está en ⚙.
+2. Seguridad: signal-alerts exige la cabecera x-cron-secret (secreto CRON_SECRET).
+   market-data-yahoo solo sirve la lista blanca de símbolos. telegram-bot exige el secreto
+   del webhook y solo obedece a tu TELEGRAM_CHAT_ID.
+3. Web ↔ bot: nueva pestaña «Bot Telegram» (función bot-positions, solo lectura).
+4. Comandos en Telegram: /compre SAN [importe] [precio] · /vendi SAN [precio] · /cartera · /ayuda.
+   El bot ya no anota compras por su cuenta (AUTO_SIM_CONSTANCIA = false en config.ts).
+5. Avisos de pérdida informativos al -10 % y luego cada -10 % más; aviso de objetivo al +20 %;
+   aviso de VENDER por señal solo con ganancia NETA (tras comisiones).
+6. Señales con cierres diarios completos (se descarta la vela del día en curso), en la web y
+   en el bot. Además hay un backtest (ver abajo).
+7. Comisiones: COMMISSION_EUR=1 y MAX_FEE_PCT=5. Con 10 € la comisión es el 10 %: los avisos
+   de compra y /compre lo advierten (mínimo recomendado 20 €). FEE_POLICY="skip" los omite.
+8. Barra superior: altura flexible y textos que no se desbordan en móvil.
 
-NOVEDAD: cartera y operaciones convertidas a euros con el cambio EUR/USD de Yahoo.
-Si una compra en dólares se hizo antes de esta versión, se descontó sin convertir;
-puedes pulsar «Reiniciar» en Configuración (⚙) para empezar con 10.000 € limpios.
+TODA LA CONFIGURACIÓN: supabase/functions/_shared/config.ts
 
-NOTA
-Yahoo no tiene API oficial; es un endpoint público no garantizado. La función
-guarda 5 minutos de caché para no saturarlo. Es solo para simulación y uso
-personal.
+DESPLIEGUE (en este orden)
+A) Supabase > SQL Editor: ejecuta supabase/migrations/001_bolsaworld_bot.sql
+   (antes cambia PON_AQUI_TU_CRON_SECRET por tu secreto; también reprograma el cron).
+B) Secretos (Edge Functions > Secrets), además de TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID:
+   CRON_SECRET             (texto largo aleatorio)
+   TELEGRAM_WEBHOOK_SECRET (otro texto largo aleatorio; solo letras, números, _ y -)
+C) Funciones, todas con «Verify JWT» desactivado:
+   supabase functions deploy market-data-yahoo --no-verify-jwt
+   supabase functions deploy signal-alerts --no-verify-jwt
+   supabase functions deploy telegram-bot --no-verify-jwt
+   supabase functions deploy bot-positions --no-verify-jwt
+D) Webhook de Telegram (una vez, cambia los valores):
+   curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+     -d "url=https://fhdhylystuhpzifxorer.supabase.co/functions/v1/telegram-bot" \
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+E) Prueba: curl -X POST -H "x-cron-secret: <CRON_SECRET>" \
+     "https://fhdhylystuhpzifxorer.supabase.co/functions/v1/signal-alerts?test=1"
+   Sin la cabecera debe responder 401. En Telegram escribe /ayuda.
+F) Render: sube index.html, app.js y styles.css.
 
-AVISOS POR TELEGRAM (ya desplegados en Supabase)
-- Función: supabase/functions/signal-alerts/index.ts
-- Se ejecuta sola cada 30 min, de lunes a viernes, de 07:00 a 21:30 UTC (pg_cron).
-- Avisa cuando una señal pasa a posible compra o venta. El cambio debe repetirse
-  en 2 revisiones seguidas para evitar avisos falsos.
-- Faltan solo dos secretos en Supabase > Edge Functions > Secrets:
-  TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID
+BACKTEST (hazlo antes de fiarte de la regla; necesita Internet)
+   node --experimental-strip-types tools/backtest.ts 5
+Compara la regla con «comprar y mantener» en 5 años, con comisiones. Con --demo usa datos
+inventados (solo para comprobar que el script funciona).
+Pruebas de las reglas: node --experimental-strip-types tools/test-rules.ts
 
-
-COMPRAS DE 10 € Y VENTAS SOLO CON GANANCIAS (ya desplegado en Supabase)
-- Cada vez que llega un aviso de POSIBLE COMPRA se deja constancia de una
-  inversión de 10 € (precio, unidades, fecha) en la tabla planned_positions.
-  El aviso de Telegram lo indica ("📝 Constancia: inversión de 10 €...").
-- Avisa de VENDER solo si hay una compra registrada, la señal actual es de
-  venta y el precio está por encima del de compra. Si estás en pérdidas, no
-  se avisa. Al avisar, la posición se marca como cerrada.
-- Cambiar importe o umbral: INVEST_EUR y MIN_GAIN_PCT al inicio de
-  signal-alerts/index.ts.
-- Ojo: 10 € por compra es una simulación de seguimiento; la función no sabe si
-  realmente compraste en Trade Republic.
+NOTAS
+- Yahoo no tiene API oficial: endpoint público no garantizado. Solo simulación y uso personal.
+- bot-positions es público en lectura (la web no puede guardar secretos): expone símbolo, precio,
+  unidades e importe de tus posiciones a quien conozca la URL. No expone claves ni chat id.
+- Los precios de /compre y /vendi son en la moneda de cotización de Yahoo (US$ para EE. UU.).

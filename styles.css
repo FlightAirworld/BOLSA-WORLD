@@ -14,3 +14,11 @@
 .strategy-rules{line-height:1.8;padding-left:22px;color:var(--text,#e8edf5)}
 .strategy-rules li{padding:3px 0}
 @media(max-width:700px){.strategy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.strategy-stat{padding:12px}.strategy-stat b{font-size:1.05rem}}
+
+/* Barra superior: nunca se superpone al contenido (altura flexible, textos que no se desbordan) */
+.topbar{height:auto;min-height:76px;flex-wrap:nowrap;gap:10px;padding-top:8px;padding-bottom:8px}
+.brand{min-width:0;flex:0 1 auto;line-height:1.15}.brand span:last-child{display:block;min-width:0}
+.top-actions{min-width:0;flex:0 1 auto}.top-actions .pill{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+html{scroll-padding-top:90px}
+@media(max-width:720px){.topbar{height:auto;min-height:64px;padding:8px 14px;gap:8px}.brand{font-size:16px;letter-spacing:.5px}.brandmark{font-size:24px}.brand small{font-size:8px;letter-spacing:1.2px;white-space:nowrap}.top-actions{gap:8px}.top-actions .pill{max-width:38vw;font-size:9px;padding:5px 8px}.iconbtn{padding:7px 10px;font-size:17px}}
+#audit{margin-bottom:12px}#audit .settings-actions{margin-top:10px}.strategy-callout{margin-top:18px}
