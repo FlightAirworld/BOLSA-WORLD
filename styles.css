@@ -36,3 +36,14 @@ html{scroll-padding-top:90px}
 .score-track i.sell{background:var(--red)}
 .score-number{color:var(--gold)}
 @media(max-width:720px){.auto-toggle{max-width:100%;font-size:11px}.section-head:has(.auto-toggle){align-items:flex-start;flex-direction:column}}
+
+/* Panel de control de cartera virtual */
+.portfolio-control{margin:16px 0 20px;padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.portfolio-control-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.portfolio-control-head h3{margin:0;font-size:19px}
+.portfolio-control-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.portfolio-control-grid article{min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:#0d1524}
+.portfolio-control-grid article span{display:block;color:var(--muted);font-size:9px;letter-spacing:1px}
+.portfolio-control-grid article b{display:block;margin-top:7px;font-size:17px;overflow-wrap:anywhere}
+.portfolio-control-grid article small{display:block;margin-top:5px;color:var(--muted);font-size:10px}
+@media(max-width:720px){.portfolio-control{padding:13px}.portfolio-control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-control-grid article{padding:11px}.portfolio-control-grid article b{font-size:15px}.portfolio-control-head{align-items:flex-start;flex-direction:column}}

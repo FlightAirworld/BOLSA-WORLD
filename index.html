@@ -33,6 +33,7 @@
   <section id="portfolioTab" class="panel">
     <div class="section-head"><div><p class="eyebrow">SIMULADOR</p><h2>Mi cartera</h2></div><button id="resetBtn" class="outline danger">Reiniciar simulación</button></div>
     <div id="audit"></div>
+    <div id="portfolioControl" class="portfolio-control"></div>
     <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO MEDIO</th><th>VALOR ACTUAL</th><th>RESULTADO</th></tr></thead><tbody id="portfolioRows"></tbody></table></div>
     <p class="tiny muted">Las operaciones son virtuales y se guardan en este navegador.</p>
   </section>
@@ -43,7 +44,7 @@
   </section>
   <section id="signals" class="panel">
     <div class="section-head"><div><p class="eyebrow">PUNTUACIÓN TÉCNICA · 0 A 100</p><h2>Señales y decisiones automáticas</h2></div><label class="auto-toggle"><input id="autoTradeToggle" type="checkbox"> Activar compra/venta automática (solo cartera virtual)</label></div>
-    <p class="tiny muted">La puntuación combina tendencia (30 %), RSI (25 %), MACD (25 %) y momentum a 5 sesiones (20 %). Compra desde 80; venta hasta 20. Las operaciones usan 20 € por compra y venden la posición completa. Requiere cotización externa y señales técnicas concordantes.</p>
+    <p class="tiny muted">La puntuación combina tendencia (30 %), RSI (25 %), MACD (25 %) y momentum a 5 sesiones (20 %). Compra desde 80; venta hasta 20. Las operaciones usan 20 € por compra y venden la posición completa. No repite compras del mismo activo durante 24 horas. Requiere cotización externa y señales técnicas concordantes.</p>
     <div id="signalCards" class="signal-grid"></div>
     <p class="tiny muted">Análisis orientativo con cierres diarios completos (la vela del día en curso no cuenta): RSI(14), MACD(12,26,9) y SMA(20). No predice el futuro ni garantiza resultados.</p>
   </section>
