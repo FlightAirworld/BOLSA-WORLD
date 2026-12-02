@@ -18,7 +18,7 @@ let recoveryMode = recoveryQuery.get("recovery") === "1" || recoveryHash.get("ty
 const signOutButton = $("signOut");
 const connection = $("connection");
 
-const supabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+const sb = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
@@ -108,7 +108,7 @@ async function loadTelegramRecords(accessToken) {
 async function validateAndOpen(session) {
   if (!session?.user || session.user.id !== OWNER_UID ||
       String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
-    if (session) await supabase.auth.signOut();
+    if (session) await sb.auth.signOut();
     showLogin("Esta cuenta no está autorizada para BOLSA-WORLD.");
     return;
   }
@@ -116,7 +116,7 @@ async function validateAndOpen(session) {
   await loadTelegramRecords(session.access_token);
 }
 
-if (!supabase) {
+if (!sb) {
   showLogin("No se pudo cargar el cliente de autenticación. Comprueba tu conexión e inténtalo de nuevo.");
   loginForm.addEventListener("submit", e => e.preventDefault());
 } else {
@@ -132,7 +132,7 @@ if (!supabase) {
     authMessage.textContent = "Enviando el correo de recuperación…";
     try {
       const redirectTo = `${window.location.origin}${window.location.pathname}?recovery=1`;
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
       if (error) throw error;
       authMessage.textContent = "Correo enviado. Abre el enlace para crear una contraseña nueva.";
     } catch (error) {
@@ -160,18 +160,18 @@ if (!supabase) {
     button.disabled = true;
     resetMessage.textContent = "Guardando la nueva contraseña…";
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
+      const { data: userData, error: userError } = await sb.auth.getUser();
       if (userError) throw userError;
       if (userData.user?.id !== OWNER_UID ||
           String(userData.user?.email || "").toLowerCase() !== OWNER_EMAIL) {
         throw new Error("Esta cuenta no está autorizada para BOLSA-WORLD.");
       }
 
-      const { error } = await supabase.auth.updateUser({ password });
+      const { error } = await sb.auth.updateUser({ password });
       if (error) throw error;
 
       recoveryMode = false;
-      await supabase.auth.signOut();
+      await sb.auth.signOut();
       resetForm.reset();
       showLogin("Contraseña actualizada correctamente. Ya puedes iniciar sesión con tu nueva clave.");
     } catch (error) {
@@ -187,7 +187,7 @@ if (!supabase) {
     button.disabled = true;
     authMessage.textContent = "Comprobando credenciales…";
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await sb.auth.signInWithPassword({
         email: $("loginEmail").value.trim(),
         password: $("loginPassword").value
       });
@@ -201,18 +201,18 @@ if (!supabase) {
   });
 
   signOutButton.addEventListener("click", async () => {
-    await supabase.auth.signOut();
+    await sb.auth.signOut();
     showLogin("Has cerrado la sesión.");
   });
 
-  supabase.auth.onAuthStateChange((event, session) => {
+  sb.auth.onAuthStateChange((event, session) => {
     // Supabase emits PASSWORD_RECOVERY after the email recovery link is consumed.
     if (event === "PASSWORD_RECOVERY") {
       recoveryMode = true;
       if (!session?.user || session.user.id !== OWNER_UID ||
           String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
         recoveryMode = false;
-        supabase.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
+        sb.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
         return;
       }
       showPasswordReset();
@@ -230,7 +230,7 @@ if (!supabase) {
     else if (!recoveryMode) showLogin();
   });
 
-  supabase.auth.getSession().then(({ data, error }) => {
+  sb.auth.getSession().then(({ data, error }) => {
     if (error || !data.session) {
       showLogin();
       return;
@@ -243,7 +243,7 @@ if (!supabase) {
         showPasswordReset();
       } else {
         recoveryMode = false;
-        supabase.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
+        sb.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
       }
       return;
     }
