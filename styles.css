@@ -25,3 +25,5 @@ html{scroll-padding-top:90px}
 
 .isin{margin:2px 0 8px;font-size:.78rem;letter-spacing:.04em;color:var(--muted,#9aa4b8);user-select:all}
 .signal-metrics{display:flex;flex-wrap:wrap;gap:4px 18px}
+
+.sell-quick{margin-top:10px}.sell-quick p{margin:0 0 6px}.sell-quick .modal-actions{margin-top:0}.sell-quick button:disabled{opacity:.35;cursor:not-allowed}

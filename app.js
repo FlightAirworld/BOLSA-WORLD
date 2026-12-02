@@ -17,6 +17,7 @@ const DEMO=[
 const SUPABASE_URL="https://fhdhylystuhpzifxorer.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_Dab2BZ5toUqH5e1WCxTJJA_ooiMJQ1o";
 const KEY="bolsaworld_v2_state";
+const FEE=1; // comisión Trade Republic por operación (€)
 const newState=()=>({v:3,cash:10000,holdings:{},realized:0,alerts:[],history:[]});
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||newState();
 state.realized=Number(state.realized)||0;state.holdings=state.holdings||{};state.alerts=state.alerts||[];state.history=state.history||[];
@@ -211,23 +212,28 @@ function checkAlerts(){
 }
 function openTrade(s,side){
  const a=find(s);if(!a||!Number.isFinite(a.p))return toast("No hay cotización externa disponible");
- trade={s,side};$("tradeTitle").textContent=(side==="buy"?"Comprar ":"Vender ")+a.s;$("tradeQuote").textContent=`${a.n} · ${money(a.p,a.cur)} (precio de referencia)`;$("tradeUnits").value=1;calcTotal();$("tradeModal").classList.remove("hidden");
+ trade={s,side};$("tradeTitle").textContent=(side==="buy"?"Comprar ":"Vender ")+a.s;$("tradeQuote").textContent=`${a.n} · ${money(a.p,a.cur)} (precio de referencia)`;$("tradeUnits").value=1;
+ const held=side==="sell"?((state.holdings[s]||{}).units||0):0;
+ $("sellQuick").classList.toggle("hidden",side!=="sell");
+ if(side==="sell"){$("sellHeld").textContent=held>0?`Tienes ${fmt(held,6)} unidades de ${a.s}`:`No tienes unidades de ${a.s}`;$("sell50").disabled=$("sell100").disabled=!(held>0)}
+ calcTotal();$("tradeModal").classList.remove("hidden");
 }
+function sellPct(p){if(!trade||trade.side!=="sell")return;const h=(state.holdings[trade.s]||{}).units||0;if(!(h>0))return toast("No tienes unidades para vender");$("tradeUnits").value=p>=1?h:Number((h*p).toFixed(8));calcTotal()}
 function calcTotal(){if(!trade)return;const a=find(trade.s),u=Number($("tradeUnits").value)||0;const eur=toEur(a.p*u,a.cur);$("tradeTotal").textContent=money(a.p*u,a.cur)+(a.cur==="$"&&eur!==null?` ≈ ${money(eur)}`:"")}
 function executeTrade(){
  const a=find(trade.s);if(!a||!Number.isFinite(a.p))return toast("Cotización no disponible");
  const u=Number($("tradeUnits").value),cost=u*a.p;if(!u||u<=0)return toast("Introduce unidades válidas");if(state.v!==3)return toast("Primero revisa el cuadre de tu cartera (pestaña Mi cartera)");
  const costEur=toEur(cost,a.cur);if(costEur===null)return toast("Tipo de cambio EUR/USD no disponible todavía");
  const h=state.holdings[trade.s]||{units:0,avg:a.p,costEur:0};if(!Number.isFinite(h.costEur))h.costEur=0;
- if(trade.side==="buy"){if(state.cash<costEur)return toast("Saldo virtual insuficiente");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
- else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
+ if(trade.side==="buy"){if(state.cash<costEur+FEE)return toast("Saldo virtual insuficiente (incluye 1 € de comisión)");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur+FEE;state.realized-=FEE;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
+ else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold-FEE;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur-FEE;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
  state.holdings[trade.s]=h;save();$("tradeModal").classList.add("hidden");render();toast("Operación simulada realizada");
 }
 
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active")});
 document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");market=b.dataset.market;render()});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-buy],[data-sell],[data-delalert]");if(!b)return;if(b.dataset.buy)openTrade(b.dataset.buy,"buy");if(b.dataset.sell)openTrade(b.dataset.sell,"sell");if(b.dataset.delalert){state.alerts=state.alerts.filter(x=>x.id!==b.dataset.delalert);save();render()}});
-$("tradeUnits").oninput=calcTotal;$("confirmTrade").onclick=executeTrade;$("closeTrade").onclick=$("cancelTrade").onclick=()=>$("tradeModal").classList.add("hidden");
+$("tradeUnits").oninput=calcTotal;$("sell50").onclick=()=>sellPct(0.5);$("sell100").onclick=()=>sellPct(1);$("confirmTrade").onclick=executeTrade;$("closeTrade").onclick=$("cancelTrade").onclick=()=>$("tradeModal").classList.add("hidden");
 $("alertForm").onsubmit=e=>{e.preventDefault();state.alerts.push({id:crypto.randomUUID(),s:$("alertSymbol").value,dir:$("alertDirection").value,price:Number($("alertPrice").value),hit:false});log("Nueva alerta",`${$("alertSymbol").value} · ${fmt(Number($("alertPrice").value))}`);save();render();e.target.reset();toast("Alerta creada")};
 $("settingsBtn").onclick=()=>$("settingsModal").classList.remove("hidden");
 $("closeSettings").onclick=()=>$("settingsModal").classList.add("hidden");
