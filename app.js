@@ -9,7 +9,10 @@ const $ = (id) => document.getElementById(id);
 const authGate = $("authGate");
 const privatePanel = $("privatePanel");
 const loginForm = $("loginForm");
+const resetForm = $("resetForm");
+const resetMessage = $("resetMessage");
 const authMessage = $("authMessage");
+let recoveryMode = false;
 const signOutButton = $("signOut");
 const connection = $("connection");
 
@@ -33,10 +36,22 @@ const number = (value, digits=4) => new Intl.NumberFormat("es-ES", {
 
 function showLogin(message = "Acceso reservado a la cuenta propietaria.") {
   authGate.hidden = false;
+  loginForm.hidden = false;
+  resetForm.hidden = true;
   privatePanel.hidden = true;
   signOutButton.hidden = true;
   authMessage.textContent = message;
   if (connection) connection.textContent = "Sesión no iniciada";
+}
+
+function showPasswordReset(message = "La contraseña debe tener al menos 8 caracteres.") {
+  authGate.hidden = false;
+  loginForm.hidden = true;
+  resetForm.hidden = false;
+  privatePanel.hidden = true;
+  signOutButton.hidden = true;
+  resetMessage.textContent = message;
+  if (connection) connection.textContent = "Restablecer contraseña";
 }
 
 function showPrivatePanel() {
@@ -103,6 +118,45 @@ if (!supabase) {
   showLogin("No se pudo cargar el cliente de autenticación. Comprueba tu conexión e inténtalo de nuevo.");
   loginForm.addEventListener("submit", e => e.preventDefault());
 } else {
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = $("newPassword").value;
+    const confirmation = $("confirmPassword").value;
+    const button = resetForm.querySelector("button[type=submit]");
+
+    if (password.length < 8) {
+      resetMessage.textContent = "La contraseña debe tener al menos 8 caracteres.";
+      return;
+    }
+    if (password !== confirmation) {
+      resetMessage.textContent = "Las contraseñas no coinciden.";
+      return;
+    }
+
+    button.disabled = true;
+    resetMessage.textContent = "Guardando la nueva contraseña…";
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (userData.user?.id !== OWNER_UID ||
+          String(userData.user?.email || "").toLowerCase() !== OWNER_EMAIL) {
+        throw new Error("Esta cuenta no está autorizada para BOLSA-WORLD.");
+      }
+
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+
+      recoveryMode = false;
+      await supabase.auth.signOut();
+      resetForm.reset();
+      showLogin("Contraseña actualizada correctamente. Ya puedes iniciar sesión con tu nueva clave.");
+    } catch (error) {
+      resetMessage.textContent = error.message || "No se pudo actualizar la contraseña. Solicita un nuevo enlace de recuperación.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = loginForm.querySelector("button[type=submit]");
@@ -127,14 +181,49 @@ if (!supabase) {
     showLogin("Has cerrado la sesión.");
   });
 
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    // Supabase emits PASSWORD_RECOVERY after the email recovery link is consumed.
+    if (event === "PASSWORD_RECOVERY") {
+      recoveryMode = true;
+      if (!session?.user || session.user.id !== OWNER_UID ||
+          String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
+        recoveryMode = false;
+        supabase.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
+        return;
+      }
+      showPasswordReset();
+      return;
+    }
+
+    // While the recovery flow is active, never redirect the user to the normal panel.
+    if (recoveryMode && session) {
+      showPasswordReset();
+      return;
+    }
+
     // Defer network work out of the auth callback to avoid locking the auth client.
     if (session) setTimeout(() => validateAndOpen(session), 0);
-    else showLogin();
+    else if (!recoveryMode) showLogin();
   });
 
   supabase.auth.getSession().then(({ data, error }) => {
-    if (error || !data.session) showLogin();
+    if (error || !data.session) {
+      showLogin();
+      return;
+    }
+    const isRecoveryUrl = /(?:^|[&#])type=recovery(?:&|$)/i.test(window.location.hash);
+    if (isRecoveryUrl) {
+      recoveryMode = true;
+      const user = data.session.user;
+      if (user?.id === OWNER_UID && String(user.email || "").toLowerCase() === OWNER_EMAIL) {
+        showPasswordReset();
+      } else {
+        recoveryMode = false;
+        supabase.auth.signOut().then(() => showLogin("El enlace no corresponde a la cuenta propietaria."));
+      }
+      return;
+    }
+    if (recoveryMode) showPasswordReset();
     else validateAndOpen(data.session);
   });
 }

@@ -20,3 +20,10 @@ Panel personal para Kraken y Trade Republic, conservando el seguimiento de anota
 - Para entrar, la cuenta debe tener una contraseña configurada en Supabase Auth.
 - La función `bot-positions` debe estar desplegada con verificación JWT activada y la comprobación del UID propietario.
 - Esta pantalla protege la interfaz; la autorización real de los datos permanece en la Edge Function y en los permisos/RLS de Supabase.
+
+## Recuperación de contraseña
+- El enlace de recuperación de Supabase activa el evento `PASSWORD_RECOVERY`.
+- La aplicación muestra un formulario dedicado para nueva contraseña y confirmación.
+- Se valida de nuevo el UID y el correo propietario antes de llamar a `supabase.auth.updateUser`.
+- Tras actualizar la clave, se cierra la sesión de recuperación y se vuelve al formulario de inicio de sesión.
+- En Supabase Auth > URL Configuration, la URL de redirección permitida debe incluir el dominio publicado, por ejemplo `https://bolsa-world.onrender.com/**`.
