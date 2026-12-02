@@ -12,7 +12,12 @@ const loginForm = $("loginForm");
 const resetForm = $("resetForm");
 const resetMessage = $("resetMessage");
 const authMessage = $("authMessage");
-let recoveryMode = false;
+const isRecoveryUrl = () => {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return query.get("recovery") === "1" || hash.get("type") === "recovery";
+};
+let recoveryMode = isRecoveryUrl();
 const signOutButton = $("signOut");
 const connection = $("connection");
 
@@ -118,6 +123,27 @@ if (!supabase) {
   showLogin("No se pudo cargar el cliente de autenticación. Comprueba tu conexión e inténtalo de nuevo.");
   loginForm.addEventListener("submit", e => e.preventDefault());
 } else {
+  const forgotPasswordButton = $("forgotPassword");
+  forgotPasswordButton?.addEventListener("click", async () => {
+    const email = $("loginEmail").value.trim().toLowerCase();
+    if (email !== OWNER_EMAIL) {
+      authMessage.textContent = "Introduce el correo autorizado de BOLSA-WORLD.";
+      return;
+    }
+    forgotPasswordButton.disabled = true;
+    authMessage.textContent = "Enviando el correo de recuperación…";
+    try {
+      const redirectTo = `${window.location.origin}${window.location.pathname}?recovery=1`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error) throw error;
+      authMessage.textContent = "Correo enviado. Abre el enlace desde este dispositivo para crear una contraseña nueva.";
+    } catch (error) {
+      authMessage.textContent = error.message || "No se pudo enviar el correo de recuperación.";
+    } finally {
+      forgotPasswordButton.disabled = false;
+    }
+  });
+
   resetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const password = $("newPassword").value;
@@ -148,6 +174,7 @@ if (!supabase) {
 
       recoveryMode = false;
       await supabase.auth.signOut();
+      window.history.replaceState({}, document.title, window.location.pathname);
       resetForm.reset();
       showLogin("Contraseña actualizada correctamente. Ya puedes iniciar sesión con tu nueva clave.");
     } catch (error) {
@@ -182,8 +209,9 @@ if (!supabase) {
   });
 
   supabase.auth.onAuthStateChange((event, session) => {
-    // Supabase emits PASSWORD_RECOVERY after the email recovery link is consumed.
-    if (event === "PASSWORD_RECOVERY") {
+    // The recovery query marker also covers PKCE redirects where the URL hash
+    // no longer contains type=recovery.
+    if (event === "PASSWORD_RECOVERY" || (recoveryMode && session)) {
       recoveryMode = true;
       if (!session?.user || session.user.id !== OWNER_UID ||
           String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
@@ -195,26 +223,19 @@ if (!supabase) {
       return;
     }
 
-    // While the recovery flow is active, never redirect the user to the normal panel.
-    if (recoveryMode && session) {
-      showPasswordReset();
-      return;
-    }
-
     // Defer network work out of the auth callback to avoid locking the auth client.
     if (session) setTimeout(() => validateAndOpen(session), 0);
     else if (!recoveryMode) showLogin();
   });
 
   supabase.auth.getSession().then(({ data, error }) => {
-    if (error || !data.session) {
-      showLogin();
-      return;
-    }
-    const isRecoveryUrl = /(?:^|[&#])type=recovery(?:&|$)/i.test(window.location.hash);
-    if (isRecoveryUrl) {
-      recoveryMode = true;
-      const user = data.session.user;
+    const session = data?.session;
+    if (recoveryMode) {
+      if (!session) {
+        showLogin("El enlace de recuperación ha caducado o no es válido. Solicita uno nuevo.");
+        return;
+      }
+      const user = session.user;
       if (user?.id === OWNER_UID && String(user.email || "").toLowerCase() === OWNER_EMAIL) {
         showPasswordReset();
       } else {
@@ -223,7 +244,10 @@ if (!supabase) {
       }
       return;
     }
-    if (recoveryMode) showPasswordReset();
-    else validateAndOpen(data.session);
+    if (error || !session) {
+      showLogin();
+      return;
+    }
+    validateAndOpen(session);
   });
 }

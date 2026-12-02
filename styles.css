@@ -29,3 +29,6 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 .primary-button:disabled{opacity:.6;cursor:wait}
 .secondary-button{background:#1b2639;color:var(--text);border:1px solid var(--line);font-size:12px}
 @media(max-width:700px){.auth-gate{margin:6vh auto 10vh;padding:0 13px}.login-card{padding:23px 18px}.top-actions{gap:6px}.secondary-button{padding:8px 10px}}
+
+.text-button{display:block;margin:12px auto 0;padding:8px 10px;border:0;background:transparent;color:var(--gold);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.text-button:disabled{opacity:.6;cursor:wait}
