@@ -27,3 +27,4 @@ html{scroll-padding-top:90px}
 .signal-metrics{display:flex;flex-wrap:wrap;gap:4px 18px}
 
 .sell-quick{margin-top:10px}.sell-quick p{margin:0 0 6px}.sell-quick .modal-actions{margin-top:0}.sell-quick button:disabled{opacity:.35;cursor:not-allowed}
+.stats{grid-template-columns:repeat(3,1fr)}@media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}

@@ -18,9 +18,9 @@ const SUPABASE_URL="https://fhdhylystuhpzifxorer.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_Dab2BZ5toUqH5e1WCxTJJA_ooiMJQ1o";
 const KEY="bolsaworld_v2_state";
 const FEE=1; // comisión Trade Republic por operación (€)
-const newState=()=>({v:3,cash:10000,holdings:{},realized:0,alerts:[],history:[]});
+const newState=()=>({v:3,cash:10000,holdings:{},realized:0,fees:0,alerts:[],history:[]});
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||newState();
-state.realized=Number(state.realized)||0;state.holdings=state.holdings||{};state.alerts=state.alerts||[];state.history=state.history||[];
+state.realized=Number(state.realized)||0;state.fees=Number(state.fees)||0;state.holdings=state.holdings||{};state.alerts=state.alerts||[];state.history=state.history||[];
 let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),market="Todos",trade=null;
 const $=id=>document.getElementById(id);
 const money=(n,cur="€")=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":new Intl.NumberFormat("es-ES",{style:"currency",currency:cur==="€"?"EUR":"USD",maximumFractionDigits:2}).format(n);
@@ -72,6 +72,7 @@ function render(){
  let value=0,pl=0;
  Object.entries(state.holdings).forEach(([s,h])=>{const a=find(s);if(a&&Number.isFinite(a.p)&&h.units>0){const v=toEur(h.units*a.p,a.cur);if(v!==null){value+=v;pl+=state.v===3&&Number.isFinite(h.costEur)?v-h.costEur:toEur((a.p-h.avg)*h.units,a.cur)}}});
  $("portfolio").textContent=money(value);$("unrealized").textContent=money(pl);
+ {const tp=state.cash+value-10000,el=$("totalPL");el.textContent=(tp>0?"+":"")+money(tp);el.className=tp>0.005?"positive":tp<-0.005?"negative":"";$("feesTotal").textContent=money(state.fees)}
  $("return").textContent=fmt(((state.cash+value-10000)/10000)*100,2)+" %";
  $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
  $("portfolioRows").innerHTML=Object.entries(state.holdings).filter(([s,h])=>h.units>0).map(([s,h])=>{const a=find(s);return a?`<tr><td class="asset">${s}<small>${a.n}</small></td><td>${fmt(h.units,6)}</td><td>${money(h.avg,a.cur)}</td><td>${money(h.units*a.p,a.cur)}</td><td class="${a.p>=h.avg?"positive":"negative"}">${money((a.p-h.avg)*h.units,a.cur)}</td></tr>`:""}).join("")||`<tr><td colspan="5" class="muted">Todavía no tienes activos en cartera.</td></tr>`;
@@ -225,8 +226,8 @@ function executeTrade(){
  const u=Number($("tradeUnits").value),cost=u*a.p;if(!u||u<=0)return toast("Introduce unidades válidas");if(state.v!==3)return toast("Primero revisa el cuadre de tu cartera (pestaña Mi cartera)");
  const costEur=toEur(cost,a.cur);if(costEur===null)return toast("Tipo de cambio EUR/USD no disponible todavía");
  const h=state.holdings[trade.s]||{units:0,avg:a.p,costEur:0};if(!Number.isFinite(h.costEur))h.costEur=0;
- if(trade.side==="buy"){if(state.cash<costEur+FEE)return toast("Saldo virtual insuficiente (incluye 1 € de comisión)");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur+FEE;state.realized-=FEE;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
- else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold-FEE;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur-FEE;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
+ if(trade.side==="buy"){if(state.cash<costEur+FEE)return toast("Saldo virtual insuficiente (incluye 1 € de comisión)");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur+FEE;state.realized-=FEE;state.fees+=FEE;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
+ else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold-FEE;state.fees+=FEE;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur-FEE;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
  state.holdings[trade.s]=h;save();$("tradeModal").classList.add("hidden");render();toast("Operación simulada realizada");
 }
 
