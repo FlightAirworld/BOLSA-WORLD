@@ -1,11 +1,22 @@
 "use strict";
 
-// Panel de inversión sin simulador, cartera ficticia ni automatización de trading.
-// La lectura de Telegram se conserva: los registros son anotaciones personales,
-// no órdenes ejecutadas por BOLSA-WORLD.
+// BOLSA-WORLD: panel privado. El frontend nunca contiene service_role ni otros secretos.
 const SUPABASE_URL = "https://fhdhylystuhpzifxorer.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Dab2BZ5toUqH5e1WCxTJJA_ooiMJQ1o";
+const OWNER_UID = "63e9a826-84e7-4c7a-8db9-cf15dab90046";
+const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const $ = (id) => document.getElementById(id);
+const authGate = $("authGate");
+const privatePanel = $("privatePanel");
+const loginForm = $("loginForm");
+const authMessage = $("authMessage");
+const signOutButton = $("signOut");
+const connection = $("connection");
+
+const supabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 }[c]));
@@ -20,12 +31,31 @@ const number = (value, digits=4) => new Intl.NumberFormat("es-ES", {
   maximumFractionDigits:digits
 }).format(Number(value) || 0);
 
-async function loadTelegramRecords() {
+function showLogin(message = "Acceso reservado a la cuenta propietaria.") {
+  authGate.hidden = false;
+  privatePanel.hidden = true;
+  signOutButton.hidden = true;
+  authMessage.textContent = message;
+  if (connection) connection.textContent = "Sesión no iniciada";
+}
+
+function showPrivatePanel() {
+  authGate.hidden = true;
+  privatePanel.hidden = false;
+  signOutButton.hidden = false;
+  if (connection) connection.textContent = "Sesión privada activa";
+}
+
+async function loadTelegramRecords(accessToken) {
   const rows = $("telegramRows");
   const status = $("telegramStatus");
   try {
     const response = await fetch(`${SUPABASE_URL}/functions/v1/bot-positions`, {
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY }
+      method: "GET",
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${accessToken}`
+      }
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
@@ -58,6 +88,53 @@ async function loadTelegramRecords() {
   }
 }
 
-const connection = $("connection");
-if (connection) connection.textContent = "Panel sin simulaciones · conexiones por validar";
-loadTelegramRecords();
+async function validateAndOpen(session) {
+  if (!session?.user || session.user.id !== OWNER_UID ||
+      String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
+    if (session) await supabase.auth.signOut();
+    showLogin("Esta cuenta no está autorizada para BOLSA-WORLD.");
+    return;
+  }
+  showPrivatePanel();
+  await loadTelegramRecords(session.access_token);
+}
+
+if (!supabase) {
+  showLogin("No se pudo cargar el cliente de autenticación. Comprueba tu conexión e inténtalo de nuevo.");
+  loginForm.addEventListener("submit", e => e.preventDefault());
+} else {
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = loginForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    authMessage.textContent = "Comprobando credenciales…";
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: $("loginEmail").value.trim(),
+        password: $("loginPassword").value
+      });
+      if (error) throw error;
+      await validateAndOpen(data.session);
+    } catch (error) {
+      showLogin(error.message || "No se pudo iniciar sesión.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    showLogin("Has cerrado la sesión.");
+  });
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    // Defer network work out of the auth callback to avoid locking the auth client.
+    if (session) setTimeout(() => validateAndOpen(session), 0);
+    else showLogin();
+  });
+
+  supabase.auth.getSession().then(({ data, error }) => {
+    if (error || !data.session) showLogin();
+    else validateAndOpen(data.session);
+  });
+}

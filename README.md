@@ -10,3 +10,13 @@ Panel personal para Kraken y Trade Republic, conservando el seguimiento de anota
 - Trade Republic: importación CSV pendiente; no se usan integraciones no oficiales.
 - No se borran tablas, datos ni funciones de Telegram en Supabase.
 - No se habilitan órdenes reales hasta implementar autenticación privada, controles de riesgo y pruebas.
+
+
+## Acceso privado (versión con login)
+- El panel ahora exige inicio de sesión con Supabase Auth.
+- Solo acepta el UID propietario configurado y el correo asociado.
+- Las llamadas a `bot-positions` envían el access token JWT de la sesión.
+- El navegador usa únicamente la clave publishable; nunca contiene `service_role`.
+- Para entrar, la cuenta debe tener una contraseña configurada en Supabase Auth.
+- La función `bot-positions` debe estar desplegada con verificación JWT activada y la comprobación del UID propietario.
+- Esta pantalla protege la interfaz; la autorización real de los datos permanece en la Edge Function y en los permisos/RLS de Supabase.

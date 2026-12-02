@@ -6,8 +6,21 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE INVERSIONES</small></span></a><span id="connection" class="pill">Conexiones pendientes de validar</span></header>
-<main class="wrap">
+<header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE INVERSIONES</small></span></a><div class="top-actions"><span id="connection" class="pill">Acceso privado</span><button id="signOut" class="secondary-button" hidden>Cerrar sesión</button></div></header>
+<section id="authGate" class="auth-gate">
+  <form id="loginForm" class="login-card">
+    <p class="eyebrow">ACCESO PRIVADO</p>
+    <h1>Bienvenido a <em>BOLSA-WORLD</em></h1>
+    <p class="muted">Inicia sesión con la cuenta autorizada para consultar tu panel y tus registros de Telegram.</p>
+    <label for="loginEmail">Correo electrónico</label>
+    <input id="loginEmail" type="email" autocomplete="username" required value="toniromerorodriguez@gmail.com">
+    <label for="loginPassword">Contraseña</label>
+    <input id="loginPassword" type="password" autocomplete="current-password" required>
+    <button class="primary-button" type="submit">Entrar</button>
+    <p id="authMessage" class="tiny muted" role="status" aria-live="polite">Acceso reservado a la cuenta propietaria.</p>
+  </form>
+</section>
+<main id="privatePanel" class="wrap" hidden>
 <section class="hero"><div><p class="eyebrow">CENTRO PERSONAL DE INVERSIONES</p><h1>Tus inversiones.<br><em>En un solo lugar.</em></h1><p class="muted">Panel personal para Kraken y Trade Republic, con seguimiento de tus registros de Telegram.</p></div><div class="hero-mark"><span>2</span><small>PLATAFORMAS</small></div></section>
 <section class="section-head"><div><p class="eyebrow">TUS CUENTAS</p><h2>Plataformas de inversión</h2></div></section>
 <section class="accounts">
@@ -27,5 +40,6 @@
 <div><span class="dot good-dot"></span><span><b>Sin simulaciones de inversión</b><small>Se han retirado del nuevo panel los saldos virtuales y las operaciones ficticias.</small></span></div>
 </section>
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Trade Republic · Telegram</span></footer>
-</main><script src="app.js"></script>
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
 </body></html>
