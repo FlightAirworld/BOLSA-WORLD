@@ -1,14 +1,14 @@
 const DEMO=[
- {s:"SAN",n:"Banco Santander",m:"España",p:null,c:null,indicators:null,cur:"€"},
- {s:"IBE",n:"Iberdrola",m:"España",p:null,c:null,indicators:null,cur:"€"},
- {s:"ITX",n:"Inditex",m:"España",p:null,c:null,indicators:null,cur:"€"},
- {s:"AAPL",n:"Apple",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
- {s:"NVDA",n:"NVIDIA",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
- {s:"MSFT",n:"Microsoft",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
- {s:"ASML",n:"ASML",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
- {s:"SAP",n:"SAP",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
- {s:"AIR",n:"Airbus",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
- {s:"IWDA",n:"iShares Core MSCI World",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
+ {s:"SAN",isin:"ES0113900J37",n:"Banco Santander",m:"España",p:null,c:null,indicators:null,cur:"€"},
+ {s:"IBE",isin:"ES0144580Y14",n:"Iberdrola",m:"España",p:null,c:null,indicators:null,cur:"€"},
+ {s:"ITX",isin:"ES0148396007",n:"Inditex",m:"España",p:null,c:null,indicators:null,cur:"€"},
+ {s:"AAPL",isin:"US0378331005",n:"Apple",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
+ {s:"NVDA",isin:"US67066G1040",n:"NVIDIA",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
+ {s:"MSFT",isin:"US5949181045",n:"Microsoft",m:"Estados Unidos",p:null,c:null,indicators:null,cur:"$"},
+ {s:"ASML",isin:"NL0010273215",n:"ASML",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
+ {s:"SAP",isin:"DE0007164600",n:"SAP",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
+ {s:"AIR",isin:"NL0000235190",n:"Airbus",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
+ {s:"IWDA",isin:"IE00B4L5Y983",n:"iShares Core MSCI World",m:"Europa",p:null,c:null,indicators:null,cur:"€"},
  {s:"BTC",n:"Bitcoin",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"bitcoin"},
  {s:"ETH",n:"Ethereum",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"ethereum"},
  {s:"SOL",n:"Solana",m:"Cripto",p:null,c:null,indicators:null,cur:"$",cg:"solana"}
@@ -78,7 +78,7 @@ function render(){
  $("signalCards").innerHTML=assets.map(a=>{
   const ind=a.indicators,valid=ind&&Number.isFinite(a.p),type=!valid?"neutral":ind.signal==="buy"?"buy":ind.signal==="sell"?"sell":"neutral";
   const label=!valid?"Esperando historial suficiente":type==="buy"?"POSIBLE COMPRA":type==="sell"?"POSIBLE VENTA":"MANTENER";
-  return `<article class="signal"><h3>${a.s} · ${a.n}</h3><span class="badge ${type}">${label}</span><p class="muted tiny">${valid?ind.reason:"No hay suficientes velas diarias verificadas para calcular RSI, MACD y SMA20."}</p><div class="signal-metrics"><span>RSI(14): <b>${valid?fmt(ind.rsi,1):"—"}</b></span><span>MACD: <b>${valid?fmt(ind.macd,3):"—"}</b></span><span>SMA(20): <b>${valid?money(ind.sma20,a.cur):"—"}</b></span></div><p class="muted tiny">${valid?`${ind.samples} cierres diarios · ${money(a.p,a.cur)}`:"La señal aparecerá cuando haya historial suficiente."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid||type!=="buy"?"disabled":""}>Practicar compra</button><button class="tradebtn sell" data-sell="${a.s}" ${!valid||type!=="sell"?"disabled":""}>Practicar venta</button></article>`;
+  return `<article class="signal"><h3>${a.s} · ${a.n}</h3>${a.isin?`<p class="isin">ISIN ${a.isin}</p>`:""}<span class="badge ${type}">${label}</span><p class="muted tiny">${valid?ind.reason:"No hay suficientes velas diarias verificadas para calcular RSI, MACD y SMA20."}</p><div class="signal-metrics"><span>RSI(14): <b>${valid?fmt(ind.rsi,1):"—"}</b></span><span>MACD: <b>${valid?fmt(ind.macd,3):"—"}</b></span><span>SMA(20): <b>${valid?money(ind.sma20,a.cur):"—"}</b></span></div><p class="muted tiny">${valid?`${ind.samples} cierres diarios · ${money(a.p,a.cur)}`:"La señal aparecerá cuando haya historial suficiente."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid||type!=="buy"?"disabled":""}>Practicar compra</button><button class="tradebtn sell" data-sell="${a.s}" ${!valid||type!=="sell"?"disabled":""}>Practicar venta</button></article>`;
  }).join("");
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
  $("alertList").innerHTML=state.alerts.map(x=>`<div class="list-item"><div><b>${x.s}</b><small>${x.dir==="above"?"Por encima de":"Por debajo de"} ${fmt(x.price)} · ${x.hit?"Activada":"Pendiente"}</small></div><button data-delalert="${x.id}">Eliminar</button></div>`).join("")||`<div class="empty">Todavía no has creado alertas.</div>`;

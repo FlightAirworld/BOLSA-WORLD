@@ -22,3 +22,6 @@
 html{scroll-padding-top:90px}
 @media(max-width:720px){.topbar{height:auto;min-height:64px;padding:8px 14px;gap:8px}.brand{font-size:16px;letter-spacing:.5px}.brandmark{font-size:24px}.brand small{font-size:8px;letter-spacing:1.2px;white-space:nowrap}.top-actions{gap:8px}.top-actions .pill{max-width:38vw;font-size:9px;padding:5px 8px}.iconbtn{padding:7px 10px;font-size:17px}}
 #audit{margin-bottom:12px}#audit .settings-actions{margin-top:10px}.strategy-callout{margin-top:18px}
+
+.isin{margin:2px 0 8px;font-size:.78rem;letter-spacing:.04em;color:var(--muted,#9aa4b8);user-select:all}
+.signal-metrics{display:flex;flex-wrap:wrap;gap:4px 18px}
