@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
         const expensive = fp > CFG.MAX_FEE_PCT;
         if (expensive && CFG.FEE_POLICY === "skip") { report[sym] += " · compra omitida por comisión"; }
         else {
-          let m = `🟢 <b>POSIBLE COMPRA · ${esc(sym)}</b> (${esc(meta.name)})\nPrecio: ${n2(price)} ${cur}\nRSI ${n2(ind.rsi, 1)} · MACD ${n2(ind.macd, 3)} · SMA20 ${n2(ind.sma20)}\nSeñal calculada con cierres diarios completos.`;
+          let m = `🟢 <b>POSIBLE COMPRA · ${esc(sym)}</b> (${esc(meta.name)})\nISIN: <code>${meta.isin}</code>\nPrecio: ${n2(price)} ${cur}\nRSI ${n2(ind.rsi, 1)} · MACD ${n2(ind.macd, 3)} · SMA20 ${n2(ind.sma20)}\nSeñal calculada con cierres diarios completos.`;
           if (expensive) m += `\n⚠️ La comisión (${eur(CFG.COMMISSION_EUR)}) se come el ${n2(fp, 1)} % de ${eur(CFG.INVEST_EUR)}. Recomendable ≥ ${minInvestForFee()} €.`;
           m += `\nSi compras de verdad, avísame: /compre ${sym} [importe] [precio]`;
           if (CFG.AUTO_SIM_CONSTANCIA && !mine.length && (q.currency !== "USD" || eurusd)) {
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       }
       // 2) Cambio de señal a VENTA sin posición: aviso informativo
       if (changed && state.confirmed === "sell" && !mine.length) {
-        messages.push(`🔴 <b>POSIBLE VENTA · ${esc(sym)}</b>\nPrecio: ${n2(price)} ${cur}. No tienes posición registrada (usa /compre si compraste).`);
+        messages.push(`🔴 <b>POSIBLE VENTA · ${esc(sym)}</b>\nISIN: <code>${meta.isin}</code>\nPrecio: ${n2(price)} ${cur}. No tienes posición registrada (usa /compre si compraste).`);
       }
 
       // 3) Avisos por posición: venta con ganancia, pérdidas, objetivo
@@ -78,12 +78,12 @@ Deno.serve(async (req) => {
         let closing = false;
         for (const ev of r.events) {
           if (ev === "sell") {
-            messages.push(`🔴 <b>VENDER · ${esc(sym)}</b>${tag}\nSeñal de venta confirmada. Compra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur}\nResultado neto tras comisiones: <b>${eur(r.net.eur)}</b> (${pct(r.net.pct)})\nSi vendes: /vendi ${sym} [precio]`);
+            messages.push(`🔴 <b>VENDER · ${esc(sym)}</b>${tag}\nISIN: <code>${meta.isin}</code>\nSeñal de venta confirmada. Compra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur}\nResultado neto tras comisiones: <b>${eur(r.net.eur)}</b> (${pct(r.net.pct)})\nSi vendes: /vendi ${sym} [precio]`);
             if (pos.source === "sim") closing = true; // la simulada se cierra sola; la real la cierras tú con /vendi
           } else if (ev === "loss") {
             messages.push(`ℹ️ <b>Pérdida · ${esc(sym)}</b>${tag}\nCompra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur} (${pct(r.gross)}).\nSolo informativo: la señal actual es «${LABEL[state.confirmed ?? "hold"]}». Tú decides.`);
           } else if (ev === "target") {
-            messages.push(`🎯 <b>Objetivo alcanzado · ${esc(sym)}</b>${tag}\n${pct(r.gross)} desde tu compra (${n2(pos.buy_price)} → ${n2(price)} ${cur}). Neto tras comisiones: ${eur(r.net.eur)}.`);
+            messages.push(`🎯 <b>Objetivo alcanzado · ${esc(sym)}</b>${tag}\nISIN: <code>${meta.isin}</code>\n${pct(r.gross)} desde tu compra (${n2(pos.buy_price)} → ${n2(price)} ${cur}). Neto tras comisiones: ${eur(r.net.eur)}.`);
           }
         }
         if (closing) writes.push(() => closePosition(pos.id, price));

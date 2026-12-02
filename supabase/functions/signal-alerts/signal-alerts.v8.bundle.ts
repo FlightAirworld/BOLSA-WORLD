@@ -11,7 +11,7 @@ const CFG = {
   MAX_FEE_PCT: 5,            // si la comisión supera este % del importe, se advierte (o se omite)
   FEE_POLICY: "warn" as "warn" | "skip", // "warn": avisa con advertencia · "skip": no avisa de compras caras
   MIN_GAIN_PCT: 0,           // ganancia NETA mínima (tras comisiones) para avisar de VENDER por señal
-  TAKE_PROFIT_PCT: 20,       // aviso de "objetivo alcanzado" (ganancia bruta). 0 = desactivado
+  TAKE_PROFIT_PCT: 30,       // aviso de "objetivo alcanzado" (ganancia bruta). 0 = desactivado
   LOSS_ALERT_PCT: 10,        // primer aviso informativo de pérdida (bruta)
   LOSS_STEP_PCT: 10,         // nuevos avisos cada X % adicional de caída (-20 %, -30 %...)
   CONFIRMATIONS: 2,          // revisiones seguidas que debe repetirse un cambio de señal
@@ -19,17 +19,17 @@ const CFG = {
 };
 
 // Activos vigilados: símbolo de la web -> símbolo de Yahoo Finance
-const WATCH: Record<string, { yahoo: string; name: string }> = {
-  SAN:  { yahoo: "SAN.MC",  name: "Banco Santander" },
-  IBE:  { yahoo: "IBE.MC",  name: "Iberdrola" },
-  ITX:  { yahoo: "ITX.MC",  name: "Inditex" },
-  AAPL: { yahoo: "AAPL",    name: "Apple" },
-  NVDA: { yahoo: "NVDA",    name: "NVIDIA" },
-  MSFT: { yahoo: "MSFT",    name: "Microsoft" },
-  ASML: { yahoo: "ASML.AS", name: "ASML" },
-  SAP:  { yahoo: "SAP.DE",  name: "SAP" },
-  AIR:  { yahoo: "AIR.PA",  name: "Airbus" },
-  IWDA: { yahoo: "IWDA.AS", name: "iShares Core MSCI World" }
+const WATCH: Record<string, { yahoo: string; name: string; isin: string }> = {
+  SAN:  { yahoo: "SAN.MC",  name: "Banco Santander", isin: "ES0113900J37" },
+  IBE:  { yahoo: "IBE.MC",  name: "Iberdrola", isin: "ES0144580Y14" },
+  ITX:  { yahoo: "ITX.MC",  name: "Inditex", isin: "ES0148396007" },
+  AAPL: { yahoo: "AAPL",    name: "Apple", isin: "US0378331005" },
+  NVDA: { yahoo: "NVDA",    name: "NVIDIA", isin: "US67066G1040" },
+  MSFT: { yahoo: "MSFT",    name: "Microsoft", isin: "US5949181045" },
+  ASML: { yahoo: "ASML.AS", name: "ASML", isin: "NL0010273215" },
+  SAP:  { yahoo: "SAP.DE",  name: "SAP", isin: "DE0007164600" },
+  AIR:  { yahoo: "AIR.PA",  name: "Airbus", isin: "NL0000235190" },
+  IWDA: { yahoo: "IWDA.AS", name: "iShares Core MSCI World", isin: "IE00B4L5Y983" }
 };
 const FX_SYMBOL = { key: "EURUSD", yahoo: "EURUSD=X" };
 
@@ -364,7 +364,7 @@ Deno.serve(async (req) => {
         const expensive = fp > CFG.MAX_FEE_PCT;
         if (expensive && CFG.FEE_POLICY === "skip") { report[sym] += " · compra omitida por comisión"; }
         else {
-          let m = `🟢 <b>POSIBLE COMPRA · ${esc(sym)}</b> (${esc(meta.name)})\nPrecio: ${n2(price)} ${cur}\nRSI ${n2(ind.rsi, 1)} · MACD ${n2(ind.macd, 3)} · SMA20 ${n2(ind.sma20)}\nSeñal calculada con cierres diarios completos.`;
+          let m = `🟢 <b>POSIBLE COMPRA · ${esc(sym)}</b> (${esc(meta.name)})\nISIN: <code>${meta.isin}</code>\nPrecio: ${n2(price)} ${cur}\nRSI ${n2(ind.rsi, 1)} · MACD ${n2(ind.macd, 3)} · SMA20 ${n2(ind.sma20)}\nSeñal calculada con cierres diarios completos.`;
           if (expensive) m += `\n⚠️ La comisión (${eur(CFG.COMMISSION_EUR)}) se come el ${n2(fp, 1)} % de ${eur(CFG.INVEST_EUR)}. Recomendable ≥ ${minInvestForFee()} €.`;
           m += `\nSi compras de verdad, avísame: /compre ${sym} [importe] [precio]`;
           if (CFG.AUTO_SIM_CONSTANCIA && !mine.length && (q.currency !== "USD" || eurusd)) {
@@ -378,7 +378,7 @@ Deno.serve(async (req) => {
       }
       // 2) Cambio de señal a VENTA sin posición: aviso informativo
       if (changed && state.confirmed === "sell" && !mine.length) {
-        messages.push(`🔴 <b>POSIBLE VENTA · ${esc(sym)}</b>\nPrecio: ${n2(price)} ${cur}. No tienes posición registrada (usa /compre si compraste).`);
+        messages.push(`🔴 <b>POSIBLE VENTA · ${esc(sym)}</b>\nISIN: <code>${meta.isin}</code>\nPrecio: ${n2(price)} ${cur}. No tienes posición registrada (usa /compre si compraste).`);
       }
 
       // 3) Avisos por posición: venta con ganancia, pérdidas, objetivo
@@ -388,12 +388,12 @@ Deno.serve(async (req) => {
         let closing = false;
         for (const ev of r.events) {
           if (ev === "sell") {
-            messages.push(`🔴 <b>VENDER · ${esc(sym)}</b>${tag}\nSeñal de venta confirmada. Compra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur}\nResultado neto tras comisiones: <b>${eur(r.net.eur)}</b> (${pct(r.net.pct)})\nSi vendes: /vendi ${sym} [precio]`);
+            messages.push(`🔴 <b>VENDER · ${esc(sym)}</b>${tag}\nISIN: <code>${meta.isin}</code>\nSeñal de venta confirmada. Compra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur}\nResultado neto tras comisiones: <b>${eur(r.net.eur)}</b> (${pct(r.net.pct)})\nSi vendes: /vendi ${sym} [precio]`);
             if (pos.source === "sim") closing = true; // la simulada se cierra sola; la real la cierras tú con /vendi
           } else if (ev === "loss") {
             messages.push(`ℹ️ <b>Pérdida · ${esc(sym)}</b>${tag}\nCompra ${n2(pos.buy_price)} → ahora ${n2(price)} ${cur} (${pct(r.gross)}).\nSolo informativo: la señal actual es «${LABEL[state.confirmed ?? "hold"]}». Tú decides.`);
           } else if (ev === "target") {
-            messages.push(`🎯 <b>Objetivo alcanzado · ${esc(sym)}</b>${tag}\n${pct(r.gross)} desde tu compra (${n2(pos.buy_price)} → ${n2(price)} ${cur}). Neto tras comisiones: ${eur(r.net.eur)}.`);
+            messages.push(`🎯 <b>Objetivo alcanzado · ${esc(sym)}</b>${tag}\nISIN: <code>${meta.isin}</code>\n${pct(r.gross)} desde tu compra (${n2(pos.buy_price)} → ${n2(price)} ${cur}). Neto tras comisiones: ${eur(r.net.eur)}.`);
           }
         }
         if (closing) writes.push(() => closePosition(pos.id, price));
