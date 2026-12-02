@@ -21,7 +21,7 @@ QUÉ CAMBIA (por número de mejora)
 3. Web ↔ bot: nueva pestaña «Bot Telegram» (función bot-positions, solo lectura).
 4. Comandos en Telegram: /compre SAN [importe] [precio] · /vendi SAN [precio] · /cartera · /ayuda.
    El bot ya no anota compras por su cuenta (AUTO_SIM_CONSTANCIA = false en config.ts).
-5. Avisos de pérdida informativos al -10 % y luego cada -10 % más; aviso de objetivo al +20 %;
+5. Avisos de pérdida informativos al -10 % y luego cada -10 % más; aviso de objetivo al +30 %;
    aviso de VENDER por señal solo con ganancia NETA (tras comisiones).
 6. Señales con cierres diarios completos (se descarta la vela del día en curso), en la web y
    en el bot. Además hay un backtest (ver abajo).
