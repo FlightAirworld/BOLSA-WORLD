@@ -18,7 +18,7 @@ assert.deepEqual(toRowUpdate({}, now), {});
 // Flujo completo: posición de la base de datos -> evento -> columnas a guardar
 const r = evaluatePosition(p, 12, "hold"); // +9,6 %: sin eventos
 assert.deepEqual(r.events, []);
-const r2 = evaluatePosition(p, 13.2, "hold"); // +20,6 %: objetivo
+const r2 = evaluatePosition(p, 14.5, "hold"); // +32,5 %: objetivo
 assert.deepEqual(r2.events, ["target"]);
 assert.deepEqual(Object.keys(toRowUpdate(r2.updates, now)), ["target_alerted_at"]);
 

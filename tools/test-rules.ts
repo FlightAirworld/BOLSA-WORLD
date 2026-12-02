@@ -28,7 +28,7 @@ assert.deepEqual(evaluatePosition({ ...pos, last_loss_step: 1 }, 79, "hold").eve
 assert.deepEqual(evaluatePosition(pos, 90, "sell").events, ["loss"]);                           // venta en pérdidas: no avisa de vender
 assert.deepEqual(evaluatePosition(pos, 105, "sell").events, ["sell"]);
 assert.deepEqual(evaluatePosition({ ...pos, sell_alerted: true }, 105, "sell").events, []);       // no repite
-assert.deepEqual(evaluatePosition(pos, 125, "hold").events, ["target"]);
+assert.deepEqual(evaluatePosition(pos, 135, "hold").events, ["target"]);
 
 // comandos
 const known = ["SAN", "AAPL"];
