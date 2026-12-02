@@ -1,12 +1,13 @@
 BOLSA WORLD — versión con las 8 mejoras
 =======================================
 
-IMPORTANTE ANTES DE DESPLEGAR
-Este zip traía market-data-yahoo/index.ts y signal-alerts/index.ts VACÍOS (1 byte).
-Se han reescrito desde cero según lo que describía el LEEME anterior. Si ya tienes
-desplegada una versión que funciona, compárala antes de sustituirla. Las tablas son
-NUEVAS (bw_positions, bw_signal_state): las posiciones que tuvieras en planned_positions
-no se leen. Si quieres migrarlas, pásame el esquema de esa tabla.
+ADAPTADO A TUS TABLAS (2 dic 2026)
+El bot usa las tablas que ya tienes en Supabase: planned_positions (posiciones), signal_state
+(estado de las señales) y bw_config (cron_secret y webhook_secret). NO hay que crear tablas
+ni migrar posiciones. Los secretos CRON y del webhook se leen de bw_config, así que no hace
+falta crear CRON_SECRET ni TELEGRAM_WEBHOOK_SECRET en Secrets.
+telegram-bot y bot-positions de este repo son copia de lo ya desplegado en Supabase.
+signal-alerts: copia de seguridad de la versión anterior en signal-alerts/signal-alerts.v7.ts.
 
 QUÉ CAMBIA (por número de mejora)
 1. Cuadre de la simulación: la web guarda el coste de cada compra en euros y el beneficio
@@ -31,30 +32,20 @@ QUÉ CAMBIA (por número de mejora)
 TODA LA CONFIGURACIÓN: supabase/functions/_shared/config.ts
 
 DESPLIEGUE (en este orden)
-A) Supabase > SQL Editor: ejecuta supabase/migrations/001_bolsaworld_bot.sql
-   (antes cambia PON_AQUI_TU_CRON_SECRET por tu secreto; también reprograma el cron).
-B) Secretos (Edge Functions > Secrets), además de TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID:
-   CRON_SECRET             (texto largo aleatorio)
-   TELEGRAM_WEBHOOK_SECRET (otro texto largo aleatorio; solo letras, números, _ y -)
-C) Funciones, todas con «Verify JWT» desactivado:
-   supabase functions deploy market-data-yahoo --no-verify-jwt
-   supabase functions deploy signal-alerts --no-verify-jwt
-   supabase functions deploy telegram-bot --no-verify-jwt
-   supabase functions deploy bot-positions --no-verify-jwt
-D) Webhook de Telegram (una vez, cambia los valores):
-   curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-     -d "url=https://fhdhylystuhpzifxorer.supabase.co/functions/v1/telegram-bot" \
-     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
-E) Prueba: curl -X POST -H "x-cron-secret: <CRON_SECRET>" \
-     "https://fhdhylystuhpzifxorer.supabase.co/functions/v1/signal-alerts?test=1"
+A) Cron: ejecuta supabase/functions/migrations/001_bolsaworld_bot.sql (reprograma el trabajo
+   bolsa-world-signal-alerts para que envíe x-cron-secret leído de bw_config).
+B) Secretos que ya necesitas: TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID.
+C) Despliega signal-alerts con «Verify JWT» desactivado. Las otras tres ya están desplegadas.
+D) El webhook de Telegram se configura una vez con secret_token = webhook_secret de bw_config.
+E) Prueba: POST a .../functions/v1/signal-alerts?test=1 con la cabecera x-cron-secret.
    Sin la cabecera debe responder 401. En Telegram escribe /ayuda.
-F) Render: sube index.html, app.js y styles.css.
+F) Render: se despliega solo al subir cambios a GitHub (main).
 
 BACKTEST (hazlo antes de fiarte de la regla; necesita Internet)
    node --experimental-strip-types tools/backtest.ts 5
 Compara la regla con «comprar y mantener» en 5 años, con comisiones. Con --demo usa datos
 inventados (solo para comprobar que el script funciona).
-Pruebas de las reglas: node --experimental-strip-types tools/test-rules.ts
+Pruebas: node --experimental-strip-types tools/test-rules.ts  y  tools/test-store.ts
 
 NOTAS
 - Yahoo no tiene API oficial: endpoint público no garantizado. Solo simulación y uso personal.
