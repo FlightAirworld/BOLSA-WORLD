@@ -26,5 +26,13 @@ html{scroll-padding-top:90px}
 .isin{margin:2px 0 8px;font-size:.78rem;letter-spacing:.04em;color:var(--muted,#9aa4b8);user-select:all}
 .signal-metrics{display:flex;flex-wrap:wrap;gap:4px 18px}
 
-.sell-quick{margin-top:10px}.sell-quick p{margin:0 0 6px}.sell-quick .modal-actions{margin-top:0}.sell-quick button:disabled{opacity:.35;cursor:not-allowed}
-.stats{grid-template-columns:repeat(3,1fr)}@media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+/* Sistema de puntuación 0-100 y automatización virtual */
+.auto-toggle{display:flex;align-items:center;gap:8px;max-width:340px;font-size:12px;color:var(--text);cursor:pointer}
+.auto-toggle input{width:auto;margin:0;accent-color:var(--gold)}
+.score-row{display:flex;justify-content:space-between;gap:8px;margin:12px 0 6px;font-size:13px}
+.score-track{height:9px;border-radius:20px;background:#293246;overflow:hidden;margin-bottom:8px}
+.score-track i{display:block;height:100%;border-radius:20px;background:var(--gold)}
+.score-track i.buy{background:var(--green)}
+.score-track i.sell{background:var(--red)}
+.score-number{color:var(--gold)}
+@media(max-width:720px){.auto-toggle{max-width:100%;font-size:11px}.section-head:has(.auto-toggle){align-items:flex-start;flex-direction:column}}

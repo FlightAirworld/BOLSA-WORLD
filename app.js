@@ -17,10 +17,10 @@ const DEMO=[
 const SUPABASE_URL="https://fhdhylystuhpzifxorer.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_Dab2BZ5toUqH5e1WCxTJJA_ooiMJQ1o";
 const KEY="bolsaworld_v2_state";
-const FEE=1; // comisión Trade Republic por operación (€)
-const newState=()=>({v:3,cash:10000,holdings:{},realized:0,fees:0,alerts:[],history:[]});
+const newState=()=>({v:3,cash:10000,holdings:{},realized:0,alerts:[],history:[],autoTrading:false,autoLastAction:{}});
 let state=JSON.parse(localStorage.getItem(KEY)||"null")||newState();
-state.realized=Number(state.realized)||0;state.fees=Number(state.fees)||0;state.holdings=state.holdings||{};state.alerts=state.alerts||[];state.history=state.history||[];
+state.realized=Number(state.realized)||0;state.holdings=state.holdings||{};state.alerts=state.alerts||[];state.history=state.history||[];
+state.autoTrading=!!state.autoTrading;state.autoLastAction=state.autoLastAction||{};
 let assets=DEMO.map(x=>({...x,source:"Sin datos",updatedAt:null,error:null})),market="Todos",trade=null;
 const $=id=>document.getElementById(id);
 const money=(n,cur="€")=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":new Intl.NumberFormat("es-ES",{style:"currency",currency:cur==="€"?"EUR":"USD",maximumFractionDigits:2}).format(n);
@@ -64,7 +64,14 @@ function calculateIndicators(closes){
  if(price>sma20&&macdValue>signalValue&&rsi>=50&&rsi<70){signal="buy";reason="Precio sobre SMA20, MACD por encima de su señal y RSI entre 50 y 70."}
  else if(price<sma20&&macdValue<signalValue&&rsi<50){signal="sell";reason="Precio bajo SMA20, MACD por debajo de su señal y RSI inferior a 50."}
  else if(rsi>=70){reason="RSI en zona de sobrecompra; evitar una compra automática."}
- return {rsi,macd:macdValue,macdSignal:signalValue,sma20,signal,reason,samples:values.length};
+ const clamp=(n)=>Math.max(0,Math.min(100,n));
+ const trendScore=clamp(50+(price/sma20-1)*1200);
+ const rsiScore=rsi<30?0:rsi<50?(rsi-30)*2.5:rsi<=60?50+(rsi-50)*5:rsi<70?100-(rsi-60)*5:clamp(50-(rsi-70)*5);
+ const macdScore=clamp(50+((macdValue-signalValue)/price)*10000);
+ const momentum5=(price/values.at(-6)-1)*100;
+ const momentumScore=clamp(50+momentum5*10);
+ const score=Math.round(trendScore*.30+rsiScore*.25+macdScore*.25+momentumScore*.20);
+ return {rsi,macd:macdValue,macdSignal:signalValue,sma20,signal,reason,samples:values.length,score,scoreBreakdown:{trend:Math.round(trendScore),rsi:Math.round(rsiScore),macd:Math.round(macdScore),momentum:Math.round(momentumScore)}};
 }
 
 function render(){
@@ -72,15 +79,17 @@ function render(){
  let value=0,pl=0;
  Object.entries(state.holdings).forEach(([s,h])=>{const a=find(s);if(a&&Number.isFinite(a.p)&&h.units>0){const v=toEur(h.units*a.p,a.cur);if(v!==null){value+=v;pl+=state.v===3&&Number.isFinite(h.costEur)?v-h.costEur:toEur((a.p-h.avg)*h.units,a.cur)}}});
  $("portfolio").textContent=money(value);$("unrealized").textContent=money(pl);
- {const tp=state.cash+value-10000,el=$("totalPL");el.textContent=(tp>0?"+":"")+money(tp);el.className=tp>0.005?"positive":tp<-0.005?"negative":"";$("feesTotal").textContent=money(state.fees)}
  $("return").textContent=fmt(((state.cash+value-10000)/10000)*100,2)+" %";
- $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
+ $("marketRows").innerHTML=assets.filter(a=>market==="Todos"||a.m===market).map(a=>`<tr><td class="asset">${a.s}<small>${a.n}</small></td><td>${a.m}</td><td>${money(a.p,a.cur)}</td><td class="${Number.isFinite(a.c)?(a.c>=0?"positive":"negative"):""}">${Number.isFinite(a.c)?(a.c>=0?"+":"")+fmt(a.c)+"%":"—"}</td><td>${a.indicators?`<b class="score-number">${a.indicators.score}/100</b>`:"—"}</td><td><span class="tiny">${a.source}</span>${a.updatedAt?`<small class="tiny muted">${a.updatedAt}</small>`:a.error?`<small class="tiny muted">${a.error}</small>`:""}</td><td><button class="tradebtn" data-buy="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Comprar</button><button class="tradebtn sell" data-sell="${a.s}" ${!Number.isFinite(a.p)?"disabled":""}>Vender</button></td></tr>`).join("");
  $("portfolioRows").innerHTML=Object.entries(state.holdings).filter(([s,h])=>h.units>0).map(([s,h])=>{const a=find(s);return a?`<tr><td class="asset">${s}<small>${a.n}</small></td><td>${fmt(h.units,6)}</td><td>${money(h.avg,a.cur)}</td><td>${money(h.units*a.p,a.cur)}</td><td class="${a.p>=h.avg?"positive":"negative"}">${money((a.p-h.avg)*h.units,a.cur)}</td></tr>`:""}).join("")||`<tr><td colspan="5" class="muted">Todavía no tienes activos en cartera.</td></tr>`;
  renderAudit();renderBot();
+ $("autoTradeToggle").checked=state.autoTrading;
  $("signalCards").innerHTML=assets.map(a=>{
-  const ind=a.indicators,valid=ind&&Number.isFinite(a.p),type=!valid?"neutral":ind.signal==="buy"?"buy":ind.signal==="sell"?"sell":"neutral";
-  const label=!valid?"Esperando historial suficiente":type==="buy"?"POSIBLE COMPRA":type==="sell"?"POSIBLE VENTA":"MANTENER";
-  return `<article class="signal"><h3>${a.s} · ${a.n}</h3>${a.isin?`<p class="isin">ISIN ${a.isin}</p>`:""}<span class="badge ${type}">${label}</span><p class="muted tiny">${valid?ind.reason:"No hay suficientes velas diarias verificadas para calcular RSI, MACD y SMA20."}</p><div class="signal-metrics"><span>RSI(14): <b>${valid?fmt(ind.rsi,1):"—"}</b></span><span>MACD: <b>${valid?fmt(ind.macd,3):"—"}</b></span><span>SMA(20): <b>${valid?money(ind.sma20,a.cur):"—"}</b></span></div><p class="muted tiny">${valid?`${ind.samples} cierres diarios · ${money(a.p,a.cur)}`:"La señal aparecerá cuando haya historial suficiente."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid||type!=="buy"?"disabled":""}>Practicar compra</button><button class="tradebtn sell" data-sell="${a.s}" ${!valid||type!=="sell"?"disabled":""}>Practicar venta</button></article>`;
+  const ind=a.indicators,valid=ind&&Number.isFinite(a.p);
+  const score=valid?ind.score:null;
+  const type=!valid?"neutral":score>=80?"buy":score<=19?"sell":"neutral";
+  const label=!valid?"Esperando historial":score>=80?"COMPRA · 80–100":score<=19?"VENTA · 0–19":score>=65?"VIGILAR · 65–79":score>=35?"MANTENER · 35–64":"PREPARAR VENTA · 20–34";
+  return `<article class="signal"><h3>${a.s} · ${a.n}</h3>${a.isin?`<p class="isin">ISIN ${a.isin}</p>`:""}<span class="badge ${type}">${label}</span>${valid?`<div class="score-row"><b>${score}/100 puntos</b><span>${score>=80?"Compra":score<=19?"Venta":"Neutral"}</span></div><div class="score-track"><i class="${type}" style="width:${score}%"></i></div><p class="tiny muted">Tendencia ${ind.scoreBreakdown.trend} · RSI ${ind.scoreBreakdown.rsi} · MACD ${ind.scoreBreakdown.macd} · Momentum ${ind.scoreBreakdown.momentum}</p>`:""}<p class="muted tiny">${valid?ind.reason:"No hay suficientes velas diarias verificadas para calcular RSI, MACD y SMA20."}</p><div class="signal-metrics"><span>RSI(14): <b>${valid?fmt(ind.rsi,1):"—"}</b></span><span>MACD: <b>${valid?fmt(ind.macd,3):"—"}</b></span><span>SMA(20): <b>${valid?money(ind.sma20,a.cur):"—"}</b></span></div><p class="muted tiny">${valid?`${ind.samples} cierres diarios · ${money(a.p,a.cur)}`:"La señal aparecerá cuando haya historial suficiente."}</p><button class="tradebtn" data-buy="${a.s}" ${!valid||!Number.isFinite(a.p)?"disabled":""}>Practicar compra</button><button class="tradebtn sell" data-sell="${a.s}" ${!valid||!Number.isFinite(a.p)?"disabled":""}>Practicar venta</button></article>`;
  }).join("");
  $("alertSymbol").innerHTML=assets.map(a=>`<option value="${a.s}">${a.s} · ${a.n}</option>`).join("");
  $("alertList").innerHTML=state.alerts.map(x=>`<div class="list-item"><div><b>${x.s}</b><small>${x.dir==="above"?"Por encima de":"Por debajo de"} ${fmt(x.price)} · ${x.hit?"Activada":"Pendiente"}</small></div><button data-delalert="${x.id}">Eliminar</button></div>`).join("")||`<div class="empty">Todavía no has creado alertas.</div>`;
@@ -130,6 +139,40 @@ async function requestYahooBatch(symbols){
 }
 
 const lastSignals={};
+const AUTO_INVEST_EUR=20;
+function runAutoTrading(){
+ if(!state.autoTrading||state.v!==3)return;
+ let changed=false;
+ for(const a of assets){
+  const ind=a.indicators;
+  if(!ind||ind.samples<35||!Number.isFinite(a.p)||!LIVE_SOURCES.includes(a.source))continue;
+  const holding=state.holdings[a.s]||{units:0,avg:a.p,costEur:0};
+  const last=state.autoLastAction[a.s]||{};
+  // No repetir una operación del mismo tipo en cada actualización.
+  if(ind.score>=80&&ind.signal==="buy"&&holding.units<=0&&last.side!=="buy"){
+   const fx=a.cur==="$"?eurusd:1;
+   if(!(fx>0)||state.cash<AUTO_INVEST_EUR)continue;
+   const units=AUTO_INVEST_EUR*fx/a.p;
+   state.holdings[a.s]={units,avg:a.p,costEur:AUTO_INVEST_EUR};
+   state.cash-=AUTO_INVEST_EUR;
+   state.autoLastAction[a.s]={side:"buy",at:Date.now(),score:ind.score};
+   log("Compra automática simulada",`${a.s} · ${AUTO_INVEST_EUR} € · ${ind.score}/100`);
+   changed=true;
+  }else if(ind.score<=19&&ind.signal==="sell"&&holding.units>0&&last.side!=="sell"){
+   const proceeds=toEur(holding.units*a.p,a.cur);
+   if(proceeds===null)continue;
+   const units=holding.units,cost=Number(holding.costEur)||0;
+   state.realized+=proceeds-cost;
+   state.cash+=proceeds;
+   state.holdings[a.s]={...holding,units:0,costEur:0};
+   state.autoLastAction[a.s]={side:"sell",at:Date.now(),score:ind.score};
+   log("Venta automática simulada",`${a.s} · ${fmt(units,6)} unidades · ${ind.score}/100 · resultado ${money(proceeds-cost)}`);
+   changed=true;
+  }
+ }
+ if(changed){save();render();toast("Operación automática virtual registrada")}
+}
+
 function notifyBuySignals(){
  assets.forEach(a=>{
   const sig=a.indicators&&Number.isFinite(a.p)?a.indicators.signal:null;
@@ -145,7 +188,7 @@ function notifyBuySignals(){
 function finishMarketRefresh(){
  const actual=assets.filter(a=>Number.isFinite(a.p)&&LIVE_SOURCES.includes(a.source)).length;
  $("updated").textContent=`Consulta ${new Date().toLocaleString("es-ES")}: ${actual} activos con cotización externa recibida. Los demás muestran «—» porque no hay datos verificados.`;
- try{checkAlerts();notifyBuySignals()}catch(e){console.error(e)}finally{render()}
+ try{checkAlerts();notifyBuySignals();runAutoTrading()}catch(e){console.error(e)}finally{render()}
 }
 
 const MARKET_BATCH_SIZE=4;
@@ -213,28 +256,24 @@ function checkAlerts(){
 }
 function openTrade(s,side){
  const a=find(s);if(!a||!Number.isFinite(a.p))return toast("No hay cotización externa disponible");
- trade={s,side};$("tradeTitle").textContent=(side==="buy"?"Comprar ":"Vender ")+a.s;$("tradeQuote").textContent=`${a.n} · ${money(a.p,a.cur)} (precio de referencia)`;$("tradeUnits").value=1;
- const held=side==="sell"?((state.holdings[s]||{}).units||0):0;
- $("sellQuick").classList.toggle("hidden",side!=="sell");
- if(side==="sell"){$("sellHeld").textContent=held>0?`Tienes ${fmt(held,6)} unidades de ${a.s}`:`No tienes unidades de ${a.s}`;$("sell50").disabled=$("sell100").disabled=!(held>0)}
- calcTotal();$("tradeModal").classList.remove("hidden");
+ trade={s,side};$("tradeTitle").textContent=(side==="buy"?"Comprar ":"Vender ")+a.s;$("tradeQuote").textContent=`${a.n} · ${money(a.p,a.cur)} (precio de referencia)`;$("tradeUnits").value=1;calcTotal();$("tradeModal").classList.remove("hidden");
 }
-function sellPct(p){if(!trade||trade.side!=="sell")return;const h=(state.holdings[trade.s]||{}).units||0;if(!(h>0))return toast("No tienes unidades para vender");$("tradeUnits").value=p>=1?h:Number((h*p).toFixed(8));calcTotal()}
 function calcTotal(){if(!trade)return;const a=find(trade.s),u=Number($("tradeUnits").value)||0;const eur=toEur(a.p*u,a.cur);$("tradeTotal").textContent=money(a.p*u,a.cur)+(a.cur==="$"&&eur!==null?` ≈ ${money(eur)}`:"")}
 function executeTrade(){
  const a=find(trade.s);if(!a||!Number.isFinite(a.p))return toast("Cotización no disponible");
  const u=Number($("tradeUnits").value),cost=u*a.p;if(!u||u<=0)return toast("Introduce unidades válidas");if(state.v!==3)return toast("Primero revisa el cuadre de tu cartera (pestaña Mi cartera)");
  const costEur=toEur(cost,a.cur);if(costEur===null)return toast("Tipo de cambio EUR/USD no disponible todavía");
  const h=state.holdings[trade.s]||{units:0,avg:a.p,costEur:0};if(!Number.isFinite(h.costEur))h.costEur=0;
- if(trade.side==="buy"){if(state.cash<costEur+FEE)return toast("Saldo virtual insuficiente (incluye 1 € de comisión)");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur+FEE;state.realized-=FEE;state.fees+=FEE;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
- else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold-FEE;state.fees+=FEE;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur-FEE;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""} + comisión 1 €`)}
+ if(trade.side==="buy"){if(state.cash<costEur)return toast("Saldo virtual insuficiente");h.avg=(h.avg*h.units+cost)/(h.units+u);h.units+=u;h.costEur+=costEur;state.cash-=costEur;log("Compra simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
+ else{if(h.units<u)return toast("No tienes tantas unidades");const sold=h.units>0?h.costEur*(u/h.units):0;state.realized+=costEur-sold;h.costEur=Math.max(0,h.costEur-sold);h.units-=u;if(h.units<=1e-9){h.units=0;h.costEur=0}state.cash+=costEur;log("Venta simulada",`${u} ${a.s} · ${money(cost,a.cur)}${a.cur==="$"?" ("+money(costEur)+")":""}`)}
  state.holdings[trade.s]=h;save();$("tradeModal").classList.add("hidden");render();toast("Operación simulada realizada");
 }
 
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active")});
 document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");market=b.dataset.market;render()});
+$("autoTradeToggle").onchange=e=>{state.autoTrading=e.target.checked;save();log("Automatización virtual",state.autoTrading?"Activada":"Desactivada");render();toast(state.autoTrading?"Automatización virtual activada":"Automatización virtual desactivada")};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-buy],[data-sell],[data-delalert]");if(!b)return;if(b.dataset.buy)openTrade(b.dataset.buy,"buy");if(b.dataset.sell)openTrade(b.dataset.sell,"sell");if(b.dataset.delalert){state.alerts=state.alerts.filter(x=>x.id!==b.dataset.delalert);save();render()}});
-$("tradeUnits").oninput=calcTotal;$("sell50").onclick=()=>sellPct(0.5);$("sell100").onclick=()=>sellPct(1);$("confirmTrade").onclick=executeTrade;$("closeTrade").onclick=$("cancelTrade").onclick=()=>$("tradeModal").classList.add("hidden");
+$("tradeUnits").oninput=calcTotal;$("confirmTrade").onclick=executeTrade;$("closeTrade").onclick=$("cancelTrade").onclick=()=>$("tradeModal").classList.add("hidden");
 $("alertForm").onsubmit=e=>{e.preventDefault();state.alerts.push({id:crypto.randomUUID(),s:$("alertSymbol").value,dir:$("alertDirection").value,price:Number($("alertPrice").value),hit:false});log("Nueva alerta",`${$("alertSymbol").value} · ${fmt(Number($("alertPrice").value))}`);save();render();e.target.reset();toast("Alerta creada")};
 $("settingsBtn").onclick=()=>$("settingsModal").classList.remove("hidden");
 $("closeSettings").onclick=()=>$("settingsModal").classList.add("hidden");

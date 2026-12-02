@@ -22,14 +22,12 @@
     <article><span>VALOR CARTERA</span><b id="portfolio">0,00 €</b></article>
     <article><span>RESULTADO NO REALIZADO</span><b id="unrealized">0,00 €</b></article>
     <article><span>RENTABILIDAD</span><b id="return">0,00 %</b></article>
-    <article><span>GANANCIAS / PÉRDIDAS</span><b id="totalPL">0,00 €</b></article>
-    <article><span>COMISIONES ACUMULADAS</span><b id="feesTotal">0,00 €</b></article>
   </section>
   <nav class="tabs"><button class="tab active" data-tab="markets">Mercados</button><button class="tab" data-tab="portfolioTab">Mi cartera</button><button class="tab" data-tab="botTab">Bot Telegram</button><button class="tab" data-tab="signals">Señales</button><button class="tab" data-tab="alerts">Alertas</button><button class="tab" data-tab="history">Actividad</button><button class="tab" data-tab="strategy">Mi estrategia</button></nav>
   <section id="markets" class="panel active">
     <div class="section-head"><div><p class="eyebrow">SEGUIMIENTO AUTOMÁTICO</p><h2>Mercados globales</h2></div><span class="pill">Actualización automática</span></div>
     <div class="filters"><button class="filter active" data-market="Todos">Todos</button><button class="filter" data-market="España">España</button><button class="filter" data-market="Estados Unidos">EE. UU.</button><button class="filter" data-market="Europa">Europa</button><button class="filter" data-market="Cripto">Cripto</button></div>
-    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>MERCADO</th><th>PRECIO</th><th>CAMBIO</th><th>FUENTE</th><th></th></tr></thead><tbody id="marketRows"></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>MERCADO</th><th>PRECIO</th><th>CAMBIO</th><th>PUNTOS</th><th>FUENTE</th><th></th></tr></thead><tbody id="marketRows"></tbody></table></div>
     <p id="updated" class="tiny muted">Los precios se actualizan automáticamente por turnos. «—» significa que no hay datos verificados.</p>
   </section>
   <section id="portfolioTab" class="panel">
@@ -44,7 +42,8 @@
     <p class="tiny muted">Estas posiciones las anotas tú desde Telegram con /compre y /vendi (también aparecen las constancias simuladas, si las activas). Es independiente de la simulación de 10.000 €. El resultado «neto» descuenta 1 € de comisión por operación.</p>
   </section>
   <section id="signals" class="panel">
-    <div class="section-head"><div><p class="eyebrow">ANÁLISIS TÉCNICO · RSI + MACD + SMA20</p><h2>Señales del mercado</h2></div><span class="pill">No son recomendaciones</span></div>
+    <div class="section-head"><div><p class="eyebrow">PUNTUACIÓN TÉCNICA · 0 A 100</p><h2>Señales y decisiones automáticas</h2></div><label class="auto-toggle"><input id="autoTradeToggle" type="checkbox"> Activar compra/venta automática (solo cartera virtual)</label></div>
+    <p class="tiny muted">La puntuación combina tendencia (30 %), RSI (25 %), MACD (25 %) y momentum a 5 sesiones (20 %). Compra desde 80; venta hasta 20. Las operaciones usan 20 € por compra y venden la posición completa. Requiere cotización externa y señales técnicas concordantes.</p>
     <div id="signalCards" class="signal-grid"></div>
     <p class="tiny muted">Análisis orientativo con cierres diarios completos (la vela del día en curso no cuenta): RSI(14), MACD(12,26,9) y SMA(20). No predice el futuro ni garantiza resultados.</p>
   </section>
@@ -79,7 +78,7 @@
   </section>
   <footer><span>🌎 BOLSA WORLD V2</span><span>Simulación · No ejecuta operaciones reales</span></footer>
 </main>
-<div id="tradeModal" class="modal hidden"><div class="modal-card"><button class="close" id="closeTrade">×</button><p class="eyebrow">OPERACIÓN SIMULADA</p><h2 id="tradeTitle">Comprar activo</h2><p id="tradeQuote" class="muted"></p><label>Unidades<input id="tradeUnits" type="number" min="0.000001" step="any" value="1"></label><div id="sellQuick" class="sell-quick hidden"><p id="sellHeld" class="muted tiny"></p><div class="modal-actions"><button type="button" id="sell50" class="outline">Vender 50%</button><button type="button" id="sell100" class="outline">Vender total</button></div></div><p class="trade-total">Total estimado <b id="tradeTotal">—</b></p><p class="muted tiny">Comisión Trade Republic: 1,00 € por operación (se descuenta del efectivo).</p><div class="modal-actions"><button id="confirmTrade" class="primary">Confirmar</button><button id="cancelTrade" class="outline">Cancelar</button></div></div></div>
+<div id="tradeModal" class="modal hidden"><div class="modal-card"><button class="close" id="closeTrade">×</button><p class="eyebrow">OPERACIÓN SIMULADA</p><h2 id="tradeTitle">Comprar activo</h2><p id="tradeQuote" class="muted"></p><label>Unidades<input id="tradeUnits" type="number" min="0.000001" step="any" value="1"></label><p class="trade-total">Total estimado <b id="tradeTotal">—</b></p><div class="modal-actions"><button id="confirmTrade" class="primary">Confirmar</button><button id="cancelTrade" class="outline">Cancelar</button></div></div></div>
 <div id="settingsModal" class="modal hidden"><div class="modal-card settings-card"><button class="close" id="closeSettings">×</button><p class="eyebrow">CONFIGURACIÓN</p><h2>Conexión de datos protegida</h2><p class="muted">BOLSA-WORLD consulta Yahoo Finance (y Twelve Data como reserva) a través de funciones de Supabase. Las claves privadas permanecen guardadas en los secretos de Supabase y no se introduce ni se guarda en este navegador.</p><div class="notice"><b>Privacidad:</b> la clave pública de Supabase que utiliza la web no permite acceder como administrador. Nunca publiques la clave secreta de Twelve Data ni la clave service_role.</div><div class="settings-actions"><button id="resetBtn2" class="outline danger">Reiniciar simulación</button><button id="closeSettingsInfo" class="primary">Entendido</button></div></div></div>
 <div id="toast" class="toast"></div>
 <script src="app.js"></script>
