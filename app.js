@@ -107,6 +107,11 @@ async function loadTelegramRecords(accessToken) {
 
 
 // ---------- Kraken (solo lectura, vía Edge Function) ----------
+let krakenStamp = "", krakenMode = "";
+function renderKrakenStatus() {
+  const st = $("krakenStatus"); if (!st || !krakenStamp) return;
+  st.textContent = `Saldo actualizado: ${krakenStamp}.` + (krakenMode ? ` Compra automática: ${krakenMode}.` : "");
+}
 async function loadKraken(accessToken) {
   const pill = $("krakenPill"), status = $("krakenStatus"), rows = $("krakenRows"), total = $("krakenTotal");
   pill.textContent = "Consultando…"; pill.className = "pill pending";
@@ -131,7 +136,7 @@ async function loadKraken(accessToken) {
       : '<tr><td colspan="4" class="muted">La cuenta no tiene saldo.</td></tr>';
     total.textContent = money(d.total_eur);
     pill.textContent = "Conectado · solo lectura"; pill.className = "pill";
-    status.textContent = `Saldo actualizado: ${new Date(d.updated_at).toLocaleString("es-ES")}. No se envían órdenes.`;
+    krakenStamp = new Date(d.updated_at).toLocaleString("es-ES"); renderKrakenStatus();
   } catch (e) {
     pill.textContent = "Error"; pill.className = "pill pending";
     status.textContent = `No se pudo leer Kraken: ${e.message || "error de conexión"}.`;
@@ -279,12 +284,13 @@ async function loadAutobuy() {
     if (error) throw error;
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
-    pill.textContent = !abEnabled ? "Pausada" : cfg.dry_run ? "Activa · simulación" : "Activa · real";
+    pill.textContent = !abEnabled ? "Pausada" : "Activa";
+    krakenMode = !abEnabled ? "pausada" : "activa, solo compra (con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
     st.textContent = `Pares: ${(cfg.pairs || []).join(", ")} · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d · Caídas: ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
-    const label = { ok: "Comprada", dry_run: "Simulada", error: "Error", pending: "Pendiente" };
+    const label = { ok: "Comprada", error: "Error", pending: "Pendiente" };
     rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
