@@ -1,14 +1,20 @@
-// Edge Function: kraken-autobuy — SOLO COMPRA (spot, mercado, en EUR).
-// - Nunca vende, cancela ni retira: solo llama a Balance y AddOrder (type "buy").
-// - La ejecuta un cron con la cabecera x-cron-secret (o el propietario con su JWT).
-// - Desplegar con --no-verify-jwt: la función hace su propia autenticación.
-// - Secrets: KRAKEN_TRADE_KEY, KRAKEN_TRADE_SECRET (clave API NUEVA, solo operar), AUTOBUY_CRON_SECRET.
+// Edge Function: kraken-autobuy — compra en caídas y vende con beneficio (spot, mercado, EN REAL, en EUR).
+// - Universo: TODAS las monedas con par XXXEUR online en Kraken (sin stablecoins, divisas ni acciones tokenizadas).
+// - Compra cuando el precio cae dip_pct % (20) desde su máximo de 30 días.
+// - Vende SOLO lo que este bot compró (lotes de kraken_autobuy_log) cuando sube sell_pct % (25) sobre el precio de compra de ese lote.
+// - Nunca cancela ni retira. Solo llama a Balance y AddOrder (buy / sell).
+// - Avisa por Telegram de cada compra y venta con el saldo actual, y de errores / falta de saldo.
+// - La ejecuta un cron con la cabecera x-cron-secret (o el propietario con su JWT). Desplegar con verify_jwt=false.
+// - Secrets: KRAKEN_TRADE_KEY, KRAKEN_TRADE_SECRET, AUTOBUY_CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 // - Topes en código: aunque la base de datos diga otra cosa, nunca se superan.
 const OWNER_UID = "63e9a826-84e7-4c7a-8db9-cf15dab90046";
 const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const KRAKEN = "https://api.kraken.com";
-const ALLOWED_PAIRS = ["XBTEUR", "ETHEUR", "SOLEUR"];
 const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 300;
+const REFRESH_PER_RUN = 35, REFRESH_PER_PING = 70; // pares cuyo máximo de 30 días se actualiza por ejecución (1 llamada/seg a Kraken)
+const MAX_SPREAD = 0.03; // no compra si el diferencial compra/venta supera el 3 %
+const EXCLUDED_BASES = new Set(["ZUSD", "ZGBP", "ZCAD", "ZJPY", "ZAUD", "AUD", "CHF", "DAI", "PYUSD", "TUSD", "FDUSD", "RLUSD", "AUSD", "XUSD"]);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -19,6 +25,20 @@ const rest = (path: string, init: RequestInit = {}) =>
     ...init,
     headers: { apikey: SR, Authorization: `Bearer ${SR}`, "Content-Type": "application/json", Prefer: "return=representation", ...(init.headers ?? {}) },
   });
+
+const tgEsc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const fmt = (n: number, d = 2) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+async function notify(text: string): Promise<boolean> {
+  try {
+    const token = Deno.env.get("TELEGRAM_BOT_TOKEN"), chat = Deno.env.get("TELEGRAM_CHAT_ID");
+    if (!token || !chat) return false;
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true }),
+    });
+    return r.ok;
+  } catch { return false; /* un fallo de Telegram nunca debe afectar a las órdenes */ }
+}
 
 function same(a: string, b: string) {
   if (!a || !b || a.length !== b.length) return false;
@@ -59,6 +79,14 @@ const pub = async (path: string) => {
   return j.result;
 };
 
+// XXBT -> XBT, XETH -> ETH, ZEUR -> EUR, DOT.S -> DOT
+function normalize(asset: string): string {
+  let a = asset.replace(/\.(S|M|F|B|P)$/i, "");
+  if (a.length === 4 && (a[0] === "X" || a[0] === "Z")) a = a.slice(1);
+  if (a === "ETH2") a = "ETH";
+  return a;
+}
+
 Deno.serve(async (req: Request) => {
   const cronOk = same(req.headers.get("x-cron-secret") ?? "", Deno.env.get("AUTOBUY_CRON_SECRET") ?? "");
   if (!cronOk && !(await isOwner(req))) return json({ error: "No autorizado" }, 401);
@@ -66,76 +94,222 @@ Deno.serve(async (req: Request) => {
   const key = Deno.env.get("KRAKEN_TRADE_KEY"), secret = Deno.env.get("KRAKEN_TRADE_SECRET");
   if (!key || !secret) return json({ error: "Faltan KRAKEN_TRADE_KEY / KRAKEN_TRADE_SECRET" }, 500);
 
+  let body: any = {};
+  try { body = await req.json(); } catch { /* sin cuerpo */ }
+  const ping = body?.ping === true;
+
   const cfgRes = await rest("kraken_autobuy_config?id=eq.1&select=*");
   const cfg = (await cfgRes.json())?.[0];
   if (!cfg) return json({ error: "Falta la configuración (ejecuta la migración SQL)" }, 500);
-  if (!cfg.enabled) return json({ skipped: "Pausado" });
+  if (!cfg.enabled && !ping) return json({ skipped: "Pausado" });
 
   const now = Date.now(), day = 86400000;
-  const dry = cfg.dry_run !== false;
   const maxOrder = Math.min(Number(cfg.max_order_eur) || 0, HARD_MAX_ORDER_EUR);
   const maxDay = Math.min(Number(cfg.max_day_eur) || 0, HARD_MAX_DAY_EUR);
   const maxMonth = Math.min(Number(cfg.max_month_eur) || 0, HARD_MAX_MONTH_EUR);
   const reserve = Number(cfg.min_reserve_eur) || 0;
   const dcaDays = Math.min(Math.max(Number(cfg.dca_interval_days) || 7, 1), 30);
   const dipDays = Math.min(Math.max(Number(cfg.dip_cooldown_days) || 7, 1), 30);
-  const dipPct = Math.min(Math.max(Number(cfg.dip_pct) || 10, 1), 90);
-
-  const logRes = await rest(`kraken_autobuy_log?created_at=gte.${new Date(now - 62 * day).toISOString()}&status=in.(ok,pending,dry_run)&select=*`);
-  const log: any[] = await logRes.json();
-  const t = new Date(now), monthStart = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1), dayStart = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate());
-  let spentDay = 0, spentMonth = 0;
-  for (const l of log) {
-    const ts = Date.parse(l.created_at);
-    if (ts >= dayStart) spentDay += Number(l.eur);
-    if (ts >= monthStart) spentMonth += Number(l.eur);
-  }
+  const dipPct = Math.min(Math.max(Number(cfg.dip_pct) || 20, 1), 90);
+  const sellPct = Math.min(Math.max(Number(cfg.sell_pct) || 0, 0), 500); // 0 = no vende
+  const minVol = Math.max(Number(cfg.min_volume_eur) || 0, 0);
 
   const actions: any[] = [];
+  const cache = new Map<string, any>();
   try {
-    const bal = await krakenPrivate("/0/private/Balance", key, secret);
-    let eurBalance = Number(bal.ZEUR ?? bal.EUR ?? 0);
+    const bal0 = await krakenPrivate("/0/private/Balance", key, secret);
 
-    for (const pair of (cfg.pairs as string[]).filter((p) => ALLOWED_PAIRS.includes(p))) {
-      const tick = Object.values<any>(await pub(`/0/public/Ticker?pair=${pair}`))[0];
-      const price = Number(tick?.c?.[0]);
-      if (!(price > 0)) { actions.push({ pair, skipped: "Sin precio" }); continue; }
-      const last = (rule: string) => Math.max(0, ...log.filter((l) => l.pair === pair && l.rule === rule).map((l) => Date.parse(l.created_at)));
+    // Pares válidos: solo contra EUR, en línea, criptomonedas (sin stablecoins, divisas ni acciones tokenizadas).
+    const allPairs = await pub("/0/public/AssetPairs");
+    const meta = new Map<string, any>();
+    for (const [k, p] of Object.entries<any>(allPairs)) {
+      if (p.quote !== "ZEUR" || p.status !== "online" || k.endsWith(".d")) continue;
+      const base = String(p.base);
+      if (EXCLUDED_BASES.has(base) || /^(USD|EUR)[A-Z0-9]{0,2}$/.test(base) || /[a-z]/.test(base)) continue;
+      meta.set(p.altname, { key: k, ...p });
+    }
+    const tickers: Record<string, any> = await pub("/0/public/Ticker");
+    const tickOf = (m: any) => tickers[m.key] ?? tickers[m.altname];
 
-      const todo: { rule: string; eur: number }[] = [];
-      if (Number(cfg.dca_eur) > 0 && now - last("dca") >= dcaDays * day) todo.push({ rule: "dca", eur: Number(cfg.dca_eur) });
-      if (Number(cfg.dip_eur) > 0 && now - last("dip") >= dipDays * day) {
-        const candles = Object.values<any>(await pub(`/0/public/OHLC?pair=${pair}&interval=1440`))[0] as any[];
-        const high = Math.max(...candles.slice(-30).map((c) => Number(c[2])));
-        if (price <= high * (1 - dipPct / 100)) todo.push({ rule: "dip", eur: Number(cfg.dip_eur) });
+    // Saldo actual (EUR y valor total aproximado de la cuenta) para los avisos.
+    async function snapshot() {
+      const bal = await krakenPrivate("/0/private/Balance", key!, secret!);
+      const eurBal = Number(bal.ZEUR ?? bal.EUR ?? 0);
+      let total = eurBal;
+      const totals = new Map<string, number>();
+      for (const [asset, v] of Object.entries<any>(bal)) {
+        const amt = Number(v); if (!(amt > 1e-8)) continue;
+        const n = normalize(asset); if (n === "EUR") continue;
+        totals.set(n, (totals.get(n) ?? 0) + amt);
       }
+      for (const [n, amt] of totals) {
+        const m = meta.get(`${n}EUR`); const px = m ? Number(tickOf(m)?.c?.[0]) : 0;
+        if (px > 0) total += amt * px;
+      }
+      return { eur: eurBal, total, bal };
+    }
+    const saldoTxt = (s: { eur: number; total: number }) => `\n💰 Saldo EUR: <b>${fmt(s.eur)} €</b> · Valor total cuenta: <b>${fmt(s.total)} €</b>`;
 
-      for (const a of todo) {
-        const eur = Math.floor(Math.min(a.eur, maxOrder) * 100) / 100;
-        const why = eur < 1 ? "Importe demasiado bajo"
-          : spentDay + eur > maxDay ? "Tope diario"
-          : spentMonth + eur > maxMonth ? "Tope mensual"
-          : eurBalance - eur < reserve ? "Saldo por debajo de la reserva" : null;
-        if (why) { actions.push({ pair, rule: a.rule, skipped: why }); continue; }
+    // Caché de máximos de 30 días (se refresca poco a poco para respetar el límite de la API).
+    const cacheRows: any[] = await (await rest("kraken_high30?select=*")).json();
+    for (const r of Array.isArray(cacheRows) ? cacheRows : []) cache.set(r.pair, r);
+    const eurVol = (t: any) => Number(t?.v?.[1] ?? 0) * Number(t?.p?.[1] ?? t?.c?.[0] ?? 0);
+    const liquid = [...meta.values()].filter((m) => {
+      const t = tickOf(m); if (!t) return false;
+      const ask = Number(t.a?.[0]), bid = Number(t.b?.[0]);
+      return eurVol(t) >= minVol && ask > 0 && bid > 0 && (ask - bid) / ask <= MAX_SPREAD;
+    });
 
-        const ins = await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: a.rule, eur, price, status: "pending" }) });
-        const id = (await ins.json())?.[0]?.id;
-        const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+    if (ping) {
+      const s = await snapshot();
+      await refreshCache(liquid, REFRESH_PER_PING);
+      const ok = await notify(`✅ <b>Bot Kraken en modo REAL</b>\nMonedas vigiladas: ${liquid.length} (de ${meta.size} pares en EUR)\nCompra al −${dipPct}% desde el máximo de 30 días · Venta al +${sellPct}% sobre el precio de compra${saldoTxt(s)}`);
+      return json({ ok: true, ping: true, telegram: ok, enabled: !!cfg.enabled, universe: meta.size, liquid: liquid.length, cached: cache.size, eur: s.eur, total: s.total });
+    }
+
+    const logRes = await rest(`kraken_autobuy_log?created_at=gte.${new Date(now - 62 * day).toISOString()}&status=in.(ok,pending)&select=*`);
+    const log: any[] = await logRes.json();
+    const t = new Date(now), monthStart = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1), dayStart = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate());
+    let spentDay = 0, spentMonth = 0;
+    for (const l of log) {
+      if (l.rule === "sell") continue;
+      const ts = Date.parse(l.created_at);
+      if (ts >= dayStart) spentDay += Number(l.eur);
+      if (ts >= monthStart) spentMonth += Number(l.eur);
+    }
+    let eurBalance = Number(bal0.ZEUR ?? bal0.EUR ?? 0);
+    const lotsRaw = await (await rest("kraken_autobuy_log?status=eq.ok&sold=eq.false&rule=in.(dca,dip)&volume=not.is.null&select=*")).json();
+    const lots: any[] = Array.isArray(lotsRaw) ? lotsRaw : [];
+
+    // ---- VENTAS: lotes comprados por el bot que ya suben sell_pct % (cualquier par, aunque ya no sea líquido) ----
+    if (sellPct > 0) {
+      for (const pair of [...new Set(lots.map((l) => l.pair))]) {
         try {
-          const params: Record<string, string> = { pair, type: "buy", ordertype: "market", volume: eur.toFixed(2), oflags: "viqc" };
-          if (dry) params.validate = "true";
-          const res = await krakenPrivate("/0/private/AddOrder", key, secret, params);
-          await patch({ status: dry ? "dry_run" : "ok", txid: res?.txid?.join(",") ?? null, note: res?.descr?.order ?? null });
-          spentDay += eur; spentMonth += eur; eurBalance -= eur;
-          actions.push({ pair, rule: a.rule, eur, price, result: dry ? "simulada" : "enviada" });
+          const m = meta.get(pair); if (!m) { actions.push({ pair, rule: "sell", skipped: "Par no disponible" }); continue; }
+          const price = Number(tickOf(m)?.c?.[0]);
+          if (!(price > 0)) continue;
+          const ready = lots.filter((l) => l.pair === pair && price >= Number(l.price) * (1 + sellPct / 100));
+          if (!ready.length) continue;
+          const dec = Number(m.lot_decimals ?? 8), min = Number(m.ordermin ?? 0), f = 10 ** dec;
+          const have = Number(bal0[m.base] ?? 0);
+          const want = ready.reduce((sum, l) => sum + Number(l.volume), 0);
+          const vol = Math.floor(Math.min(want, have) * f) / f;
+          if (!(vol > 0)) { actions.push({ pair, rule: "sell", skipped: "Sin saldo de la moneda" }); continue; }
+          if (vol < min) { actions.push({ pair, rule: "sell", skipped: "Por debajo del mínimo de Kraken" }); continue; }
+          const cost = ready.reduce((sum, l) => sum + Number(l.eur), 0);
+          const ins = await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: "sell", eur: vol * price, price, volume: vol, status: "pending" }) });
+          const id = (await ins.json())?.[0]?.id;
+          const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+          try {
+            const res = await krakenPrivate("/0/private/AddOrder", key, secret, { pair, type: "sell", ordertype: "market", volume: vol.toFixed(dec) });
+            const txid = res?.txid?.join(",") ?? null;
+            await patch({ status: "ok", txid, note: res?.descr?.order ?? null });
+            await rest(`kraken_autobuy_log?id=in.(${ready.map((l) => l.id).join(",")})`, {
+              method: "PATCH", body: JSON.stringify({ sold: true, sold_at: new Date().toISOString(), sell_price: price, sell_txid: txid }),
+            });
+            for (const l of ready) lots.splice(lots.indexOf(l), 1);
+            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada" });
+            await sleep(1500);
+            const s = await snapshot().catch(() => null);
+            if (s) eurBalance = s.eur;
+            await notify(`🔵 <b>VENTA Kraken</b>\n${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} € (+${sellPct}% sobre la compra)\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(vol * price)} € · Beneficio aprox.: ${fmt(vol * price - cost)} €${s ? saldoTxt(s) : ""}`);
+          } catch (e) {
+            await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
+            actions.push({ pair, rule: "sell", error: String((e as Error).message) });
+            await notify(`🔴 <b>Error Kraken</b> (venta ${tgEsc(pair)})\n${tgEsc(String((e as Error).message).slice(0, 200))}`);
+          }
         } catch (e) {
-          await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
-          actions.push({ pair, rule: a.rule, error: String((e as Error).message) });
+          actions.push({ pair, rule: "sell", error: String((e as Error).message || e) });
         }
       }
     }
-    return json({ ok: true, dry_run: dry, actions });
+
+    // ---- COMPRAS: caída de dip_pct % desde el máximo de 30 días (rotando el orden cada hora) ----
+    const off = liquid.length ? Math.floor(now / 3600000) % liquid.length : 0;
+    const ordered = liquid.slice(off).concat(liquid.slice(0, off));
+    for (const m of ordered) {
+      const pair = m.altname as string;
+      try {
+        const tick = tickOf(m);
+        const price = Number(tick?.c?.[0]);
+        if (!(price > 0)) continue;
+        const last = (rule: string) => Math.max(0, ...log.filter((l) => l.pair === pair && l.rule === rule).map((l) => Date.parse(l.created_at)));
+
+        const todo: { rule: string; eur: number }[] = [];
+        if (Number(cfg.dca_eur) > 0 && now - last("dca") >= dcaDays * day) todo.push({ rule: "dca", eur: Number(cfg.dca_eur) });
+        if (Number(cfg.dip_eur) > 0 && now - last("dip") >= dipDays * day) {
+          const c = cache.get(pair);
+          if (c) {
+            const high = Math.max(Number(c.high), Number(tick?.h?.[1]) || 0);
+            if (price <= high * (1 - dipPct / 100)) todo.push({ rule: "dip", eur: Number(cfg.dip_eur) });
+          }
+        }
+
+        for (const a of todo) {
+          const eur = Math.floor(Math.min(a.eur, maxOrder) * 100) / 100;
+          const costmin = Number(m.costmin ?? 0), ordermin = Number(m.ordermin ?? 0);
+          const why = eur < 1 ? "Importe demasiado bajo"
+            : eur < costmin || eur / price < ordermin ? "Por debajo del mínimo de Kraken"
+            : spentDay + eur > maxDay ? "Tope diario"
+            : spentMonth + eur > maxMonth ? "Tope mensual"
+            : eurBalance - eur < reserve ? "Saldo por debajo de la reserva" : null;
+          if (why) {
+            actions.push({ pair, rule: a.rule, skipped: why });
+            if (why === "Saldo por debajo de la reserva") {
+              const since = new Date(now - day).toISOString();
+              const prev = await (await rest(`kraken_autobuy_log?status=eq.sin_saldo&created_at=gte.${since}&select=id&limit=1`)).json();
+              if (Array.isArray(prev) && !prev.length) {
+                await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: a.rule, eur, price, status: "sin_saldo", note: "Saldo insuficiente en EUR" }) });
+                await notify(`🟡 <b>Saldo insuficiente en Kraken</b>\nToca comprar ${tgEsc(pair)} (${fmt(eur)} €) pero el saldo en EUR es ${fmt(eurBalance)} €. Ingresa fondos para que compre.`);
+              }
+            }
+            continue;
+          }
+
+          const ins = await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: a.rule, eur, price, volume: (eur * 0.996) / price, status: "pending" }) });
+          const id = (await ins.json())?.[0]?.id;
+          const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+          try {
+            const res = await krakenPrivate("/0/private/AddOrder", key, secret, { pair, type: "buy", ordertype: "market", volume: eur.toFixed(2), oflags: "viqc" });
+            await patch({ status: "ok", txid: res?.txid?.join(",") ?? null, note: res?.descr?.order ?? null });
+            spentDay += eur; spentMonth += eur; eurBalance -= eur;
+            actions.push({ pair, rule: a.rule, eur, price, result: "enviada" });
+            await sleep(1500);
+            const s = await snapshot().catch(() => null);
+            if (s) eurBalance = s.eur;
+            await notify(`🟢 <b>COMPRA Kraken</b>\n${tgEsc(pair)}: ${fmt(eur)} € a ${fmt(price, price < 1 ? 5 : 2)} € (${a.rule === "dip" ? `caída ≥ ${dipPct}% desde el máximo de 30 días` : "compra periódica"})\nObjetivo de venta: ${fmt(price * (1 + sellPct / 100), price < 1 ? 5 : 2)} € (+${sellPct}%)${s ? saldoTxt(s) : ""}`);
+          } catch (e) {
+            await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
+            actions.push({ pair, rule: a.rule, error: String((e as Error).message) });
+            await notify(`🔴 <b>Error Kraken</b> (compra ${tgEsc(pair)})\n${tgEsc(String((e as Error).message).slice(0, 200))}`);
+          }
+        }
+      } catch (e) {
+        actions.push({ pair, error: String((e as Error).message || e) });
+      }
+    }
+
+    await refreshCache(liquid, REFRESH_PER_RUN);
+    return json({ ok: true, universe: meta.size, pairs_checked: ordered.length, cached: cache.size, actions });
   } catch (e) {
     return json({ ok: false, error: String((e as Error).message || e), actions }, 502);
+  }
+
+  // Actualiza el máximo de 30 días de los pares más antiguos de la caché (los que faltan, primero).
+  async function refreshCache(pairs: any[], n: number) {
+    const rows: any[] = await (await rest("kraken_high30?select=*")).json();
+    const c = new Map<string, any>((Array.isArray(rows) ? rows : []).map((r) => [r.pair, r]));
+    const queue = [...pairs].sort((a, b) => (Date.parse(c.get(a.altname)?.refreshed_at ?? "1970-01-01")) - (Date.parse(c.get(b.altname)?.refreshed_at ?? "1970-01-01"))).slice(0, n);
+    for (const m of queue) {
+      try {
+        await sleep(1100);
+        const oh = await pub(`/0/public/OHLC?pair=${m.altname}&interval=1440`);
+        const candles = (oh[m.key] ?? Object.values<any>(oh).find((v) => Array.isArray(v))) as any[];
+        const high = Math.max(...candles.slice(-30).map((x) => Number(x[2])));
+        if (!(high > 0)) continue;
+        await rest("kraken_high30", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ pair: m.altname, high, refreshed_at: new Date().toISOString() }) });
+        cache.set(m.altname, { pair: m.altname, high });
+      } catch { /* se reintenta en la siguiente ejecución */ }
+    }
   }
 });
