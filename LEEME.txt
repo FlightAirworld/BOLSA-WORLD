@@ -1,54 +1,20 @@
-BOLSA WORLD — versión con las 8 mejoras
-=======================================
+BOLSA-WORLD — panel Kraken USD/xStocks (solo lectura)
 
-ADAPTADO A TUS TABLAS (2 dic 2026)
-El bot usa las tablas que ya tienes en Supabase: planned_positions (posiciones), signal_state
-(estado de las señales) y bw_config (cron_secret y webhook_secret). NO hay que crear tablas
-ni migrar posiciones. Los secretos CRON y del webhook se leen de bw_config, así que no hace
-falta crear CRON_SECRET ni TELEGRAM_WEBHOOK_SECRET en Secrets.
-telegram-bot y bot-positions de este repo son copia de lo ya desplegado en Supabase.
-signal-alerts: copia de seguridad de la versión anterior en signal-alerts/signal-alerts.v7.ts.
+CONTENIDO
+- kraken-usd-panel.js: añade una sección separada para el saldo USD y las posiciones xStocks.
 
-QUÉ CAMBIA (por número de mejora)
-1. Cuadre de la simulación: la web guarda el coste de cada compra en euros y el beneficio
-   realizado. Si detecta una cartera antigua, en «Mi cartera» muestra un aviso con
-   «Corregir cuadre» (estima el efectivo descontado de más por compras en dólares) o
-   «Dejar como está». Hasta elegir, las operaciones nuevas están bloqueadas.
-   «Reiniciar simulación» también está en ⚙.
-2. Seguridad: signal-alerts exige la cabecera x-cron-secret (secreto CRON_SECRET).
-   market-data-yahoo solo sirve la lista blanca de símbolos. telegram-bot exige el secreto
-   del webhook y solo obedece a tu TELEGRAM_CHAT_ID.
-3. Web ↔ bot: nueva pestaña «Bot Telegram» (función bot-positions, solo lectura).
-4. Comandos en Telegram: /compre SAN [importe] [precio] · /vendi SAN [precio] · /cartera · /ayuda.
-   El bot ya no anota compras por su cuenta (AUTO_SIM_CONSTANCIA = false en config.ts).
-5. Avisos de pérdida informativos al -10 % y luego cada -10 % más; aviso de objetivo al +30 %;
-   aviso de VENDER por señal solo con ganancia NETA (tras comisiones).
-6. Señales con cierres diarios completos (se descarta la vela del día en curso), en la web y
-   en el bot. Además hay un backtest (ver abajo).
-7. Comisiones: COMMISSION_EUR=1 y MAX_FEE_PCT=5. Con 10 € la comisión es el 10 %: los avisos
-   de compra y /compre lo advierten (mínimo recomendado 20 €). FEE_POLICY="skip" los omite.
-8. Barra superior: altura flexible y textos que no se desbordan en móvil.
+INSTALACIÓN
+1. Sube kraken-usd-panel.js a la misma carpeta donde están index.html y app.js.
+2. Abre index.html en GitHub.
+3. Busca al final esta línea:
+   <script src="app.js?v=8"></script>
+4. Justo DEBAJO añade:
+   <script src="kraken-usd-panel.js?v=1"></script>
+5. Guarda index.html y espera a que Render publique los cambios.
+6. Recarga la web borrando la caché del navegador si no aparece el panel.
 
-TODA LA CONFIGURACIÓN: supabase/functions/_shared/config.ts
-
-DESPLIEGUE (en este orden)
-A) Cron: ejecuta supabase/functions/migrations/001_bolsaworld_bot.sql (reprograma el trabajo
-   bolsa-world-signal-alerts para que envíe x-cron-secret leído de bw_config).
-B) Secretos que ya necesitas: TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID.
-C) Despliega signal-alerts con «Verify JWT» desactivado. Las otras tres ya están desplegadas.
-D) El webhook de Telegram se configura una vez con secret_token = webhook_secret de bw_config.
-E) Prueba: POST a .../functions/v1/signal-alerts?test=1 con la cabecera x-cron-secret.
-   Sin la cabecera debe responder 401. En Telegram escribe /ayuda.
-F) Render: se despliega solo al subir cambios a GitHub (main).
-
-BACKTEST (hazlo antes de fiarte de la regla; necesita Internet)
-   node --experimental-strip-types tools/backtest.ts 5
-Compara la regla con «comprar y mantener» en 5 años, con comisiones. Con --demo usa datos
-inventados (solo para comprobar que el script funciona).
-Pruebas: node --experimental-strip-types tools/test-rules.ts  y  tools/test-store.ts
-
-NOTAS
-- Yahoo no tiene API oficial: endpoint público no garantizado. Solo simulación y uso personal.
-- bot-positions es público en lectura (la web no puede guardar secretos): expone símbolo, precio,
-  unidades e importe de tus posiciones a quien conozca la URL. No expone claves ni chat id.
-- Los precios de /compre y /vendi son en la moneda de cotización de Yahoo (US$ para EE. UU.).
+IMPORTANTE
+- No reemplaces app.js ni la función de Supabase.
+- La función kraken-portfolio desplegada ya devuelve campos USD para xStocks.
+- El complemento solo muestra la respuesta existente. No compra, vende ni modifica saldos.
+- Si no aparecen acciones, comprueba primero que Kraken devuelve esos activos en Balance y que el endpoint tiene precios USD disponibles.
