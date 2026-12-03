@@ -295,10 +295,10 @@ async function loadAutobuy() {
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
-    st.textContent = `Pares: ${(cfg.pairs || []).join(", ")} · Compra ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% desde el máximo de 30 d` + (Number(cfg.dca_eur) > 0 ? ` · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + (Number(cfg.sell_pct) > 0 ? ` · Vende lo comprado al subir ${cfg.sell_pct}%` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    st.textContent = `${(cfg.pairs || []).length} monedas vigiladas · Compra ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% desde el máximo de 30 d` + (Number(cfg.dca_eur) > 0 ? ` · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + (Number(cfg.sell_pct) > 0 ? ` · Vende lo comprado al subir ${cfg.sell_pct}%` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
-    const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo" };
-    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+    const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
+    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
