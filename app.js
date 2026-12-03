@@ -290,10 +290,6 @@ if (!sb) {
     }
   });
 
-  $("krakenRefresh")?.addEventListener("click", async () => {
-    const { data } = await sb.auth.getSession();
-    if (data.session) loadKraken(data.session.access_token);
-  });
   $("abToggle")?.addEventListener("click", toggleAutobuy);
 
   signOutButton.addEventListener("click", async () => {
