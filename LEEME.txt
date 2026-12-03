@@ -1,5 +1,20 @@
-BOLSA-WORLD · versión solo criptomonedas
+BOLSA-WORLD — panel Kraken USD/xStocks (solo lectura)
 
-Se han retirado la interfaz y la lógica de acciones/xStocks, los módulos de señales bursátiles y el seguimiento manual de acciones por Telegram. Se conserva Kraken Spot cripto en EUR, la cartera cripto y las alertas Telegram de compras/ventas del bot.
+CONTENIDO
+- kraken-usd-panel.js: añade una sección separada para el saldo USD y las posiciones xStocks.
 
-La compra automática sigue dependiendo de la configuración enabled en Supabase; este ZIP no activa el bot ni despliega cambios. Consulta README.md antes de publicar.
+INSTALACIÓN
+1. Sube kraken-usd-panel.js a la misma carpeta donde están index.html y app.js.
+2. Abre index.html en GitHub.
+3. Busca al final esta línea:
+   <script src="app.js?v=8"></script>
+4. Justo DEBAJO añade:
+   <script src="kraken-usd-panel.js?v=1"></script>
+5. Guarda index.html y espera a que Render publique los cambios.
+6. Recarga la web borrando la caché del navegador si no aparece el panel.
+
+IMPORTANTE
+- No reemplaces app.js ni la función de Supabase.
+- La función kraken-portfolio desplegada ya devuelve campos USD para xStocks.
+- El complemento solo muestra la respuesta existente. No compra, vende ni modifica saldos.
+- Si no aparecen acciones, comprueba primero que Kraken devuelve esos activos en Balance y que el endpoint tiene precios USD disponibles.
