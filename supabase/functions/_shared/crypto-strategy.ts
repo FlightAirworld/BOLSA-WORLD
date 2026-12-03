@@ -1,7 +1,7 @@
 // Reglas puras de la estrategia escalonada de criptomonedas (EUR).
 export const CRYPTO_TIERS = [
-  { rule: "dip20", pct: 20, weight: 0.40 },
-  { rule: "dip25", pct: 25, weight: 0.30 },
+  { rule: "dip10", pct: 10, weight: 0.40 },
+  { rule: "dip20", pct: 20, weight: 0.30 },
   { rule: "dip30", pct: 30, weight: 0.30 },
 ] as const;
 
