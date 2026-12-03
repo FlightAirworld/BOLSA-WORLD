@@ -27,3 +27,8 @@ COMPRAS MANUALES DE KRAKEN Y VENTA +15 %
 4. El cron importa compras manuales en pares cripto EUR, las muestra como Manual y las añade a la vigilancia.
 5. El objetivo configurado es +15 % neto aproximado, descontando una comisión estimada del 0,4 % en la venta.
 NOTA: el ZIP contiene el código y la migración; no despliega cambios en Render ni Supabase por sí solo.
+
+ACTUALIZACIÓN (importación manual más segura)
+- Solo se importan compras manuales que SIGUEN en tu cuenta (se reparten, de la más reciente a la más antigua, entre el saldo libre de cada moneda). Las compras antiguas ya vendidas no aparecen.
+- Máximo 4 páginas de TradesHistory por ejecución, con pausa, para no superar el límite de Kraken. Tras la primera importación solo consulta compras nuevas.
+- Para ver el resultado: llama a la función y mira "imported_manual" y, si hay, la acción "manual_import" con el aviso.
