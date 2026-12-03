@@ -105,17 +105,36 @@ Deno.serve(async (req: Request) => {
     const byAlt = new Map<string, string>();
     for (const [name, p] of Object.entries<any>(pairsRes.result ?? {})) byAlt.set(p.altname, name);
     const wanted: string[] = [];
+    const xstockPairByAsset = new Map<string, { alt: string; key: string }>();
     for (const a of totals.keys()) {
       if (a === "EUR") continue;
       const alt = a === "USD" ? "EURUSD" : `${a}EUR`;
       if (byAlt.has(alt)) wanted.push(alt);
     }
+
+    // Kraken publica las xStocks como pares contra USD, con una "x" minúscula
+    // al final del activo base (por ejemplo AAPLxUSD). No convertir esa x a mayúscula.
+    for (const [pairName, p] of Object.entries<any>(pairsRes.result ?? {})) {
+      const base = String(p.base ?? "");
+      if (p.quote === "ZUSD" && p.status === "online" && /^[A-Z0-9]{1,10}x$/.test(base)) {
+        const alt = String(p.altname ?? "");
+        if (totals.has(base) && alt) {
+          xstockPairByAsset.set(base, { alt, key: pairName });
+          wanted.push(alt);
+        }
+      }
+    }
+
     const prices = new Map<string, number>();
     const opens = new Map<string, number>(); // precio de apertura de hoy (00:00 UTC)
     if (wanted.length) {
-      const t = await (await fetch(`${KRAKEN}/0/public/Ticker?pair=${wanted.join(",")}`)).json();
+      const uniqueWanted = [...new Set(wanted)];
+      const t = await (await fetch(`${KRAKEN}/0/public/Ticker?pair=${uniqueWanted.join(",")}`)).json();
       for (const [name, v] of Object.entries<any>(t.result ?? {})) {
         for (const [alt, full] of byAlt) if (full === name) { prices.set(alt, Number(v.c?.[0])); opens.set(alt, Number(v.o)); }
+        for (const [asset, pair] of xstockPairByAsset) {
+          if (pair.alt === name || pair.key === name) prices.set(`USD:${asset}`, Number(v.c?.[0]));
+        }
       }
     }
 
@@ -124,10 +143,11 @@ Deno.serve(async (req: Request) => {
       if (asset === "EUR") eur_price = 1;
       else if (asset === "USD") { const p = prices.get("EURUSD"); eur_price = p ? 1 / p : null; }
       else eur_price = prices.get(`${asset}EUR`) ?? null;
+      const usd_price = xstockPairByAsset.has(asset) ? (prices.get(`USD:${asset}`) ?? null) : null;
       const open = asset === "EUR" || asset === "USD" ? null : (opens.get(`${asset}EUR`) ?? null);
       const change_pct = eur_price !== null && open && open > 0 ? (eur_price / open - 1) * 100 : null;
       const change_eur = eur_price !== null && open && open > 0 ? amount * (eur_price - open) : null;
-      return { asset, amount, eur_price, eur_value: eur_price === null ? null : amount * eur_price, change_pct, change_eur };
+      return { asset, amount, eur_price, eur_value: eur_price === null ? null : amount * eur_price, usd_price, change_pct, change_eur };
     }).sort((a, b) => (b.eur_value ?? -1) - (a.eur_value ?? -1));
 
     const total_eur = balances.reduce((s, b) => s + (b.eur_value ?? 0), 0);
