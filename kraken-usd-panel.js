@@ -2,7 +2,7 @@
   "use strict";
 
   // Complemento visual de solo lectura para BOLSA-WORLD.
-  // Lee la respuesta ya obtenida por kraken-portfolio; no realiza peticiones de trading.
+  // Lee la respuesta ya obtenida por kraken-portfolio; no realiza operaciones de trading.
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   }[c]));
@@ -19,19 +19,23 @@
     maximumFractionDigits: 8
   }).format(Number(v) || 0);
 
+  const assetCode = (x) => String(x?.asset ?? "").trim().toUpperCase();
+
   function panelMarkup() {
     const original = document.querySelector("#krakenRows")?.closest(".table-wrap");
     if (!original || document.getElementById("krakenUsdPanel")) return;
+
     const section = document.createElement("section");
     section.className = "telegram-section";
     section.id = "krakenUsdPanel";
     section.innerHTML = `
       <div class="section-head">
-        <div><p class="eyebrow">KRAKEN · USD</p><h2>Acciones tokenizadas y saldo en dólares</h2></div>
+        <div><p class="eyebrow">KRAKEN · USD</p><h2>Saldo en dólares y acciones tokenizadas</h2></div>
         <span class="pill">Solo lectura</span>
       </div>
       <div class="summary-grid">
-        <div class="summary-card"><small>SALDO DISPONIBLE · USD</small><b id="krakenUsdCash">—</b></div>
+        <div class="summary-card"><small>SALDO EFECTIVO · USD</small><b id="krakenUsdCash">—</b></div>
+        <div class="summary-card"><small>SALDO · USDG (UNIDADES)</small><b id="krakenUsdgBalance">—</b></div>
         <div class="summary-card"><small>VALOR DE xSTOCKS · USD</small><b id="krakenUsdStocks">—</b></div>
       </div>
       <div class="table-wrap">
@@ -40,7 +44,7 @@
           <tbody id="krakenUsdRows"><tr><td colspan="4" class="muted">Esperando datos de Kraken…</td></tr></tbody>
         </table>
       </div>
-      <p id="krakenUsdInfo" class="tiny muted">Los importes se muestran en USD, sin convertirlos a euros.</p>`;
+      <p id="krakenUsdInfo" class="tiny muted">USD y USDG se muestran por separado. Los importes de valoración se expresan en USD.</p>`;
     original.parentNode.insertBefore(section, original.nextSibling);
   }
 
@@ -50,17 +54,24 @@
     if (!rows || !data || !Array.isArray(data.balances)) return;
 
     const all = data.balances;
-    const usdCash = all.find(x => String(x.asset).toUpperCase() === "USD");
-    const stocks = all.filter(x => /^[A-Z0-9]{1,10}x$/.test(String(x.asset || "")));
+    // Solo el activo cuyo código es exactamente USD cuenta como efectivo USD.
+    const usdCash = all.find(x => assetCode(x) === "USD");
+    // USDG es un activo independiente: se muestra como unidades, no como efectivo USD.
+    const usdg = all.find(x => assetCode(x) === "USDG");
+    const stocks = all.filter(x => /^[A-Z0-9]{1,10}X$/.test(assetCode(x)));
+
     const stockValue = stocks.reduce((sum, x) => {
       const amount = Number(x.amount);
-      const price = Number(x.usd_price);
+      const price = x.usd_price == null ? NaN : Number(x.usd_price);
       return sum + (Number.isFinite(amount) && Number.isFinite(price) ? amount * price : 0);
     }, 0);
 
     const cashEl = document.getElementById("krakenUsdCash");
+    const usdgEl = document.getElementById("krakenUsdgBalance");
     const stocksEl = document.getElementById("krakenUsdStocks");
-    if (cashEl) cashEl.textContent = fmt(usdCash?.amount ?? data.usd_balance ?? 0, "USD");
+
+    if (cashEl) cashEl.textContent = fmt(usdCash?.amount ?? 0, "USD");
+    if (usdgEl) usdgEl.textContent = `${qty(usdg?.amount ?? 0)} USDG`;
     if (stocksEl) stocksEl.textContent = fmt(stockValue, "USD");
 
     if (!stocks.length) {
@@ -82,9 +93,11 @@
     const info = document.getElementById("krakenUsdInfo");
     if (info) {
       const missing = stocks.filter(x => x.usd_price == null).length;
-      info.textContent = `xStocks detectadas: ${stocks.length}.` +
+      info.textContent = `USD efectivo: ${qty(usdCash?.amount ?? 0)} USD. ` +
+        `USDG: ${qty(usdg?.amount ?? 0)} unidades. ` +
+        `xStocks detectadas: ${stocks.length}.` +
         (missing ? ` Sin precio USD: ${missing}.` : " Precios USD disponibles.") +
-        " Si Kraken no devuelve un precio, se muestra como no disponible; no se inventa una valoración.";
+        " USDG no se suma al efectivo USD; no se inventan precios ni valoraciones.";
     }
   }
 
