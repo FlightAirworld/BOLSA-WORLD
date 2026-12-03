@@ -270,6 +270,37 @@ async function importTrFile(file) {
   } finally { btn.disabled = false; $("trFile").value = ""; }
 }
 
+// ---------- Kraken · compra automática (estado y pausa) ----------
+let abEnabled = false;
+async function loadAutobuy() {
+  const pill = $("abPill"), rows = $("abRows"), btn = $("abToggle"), st = $("abStatus");
+  try {
+    const { data: cfg, error } = await sb.from("kraken_autobuy_config").select("*").eq("id", 1).maybeSingle();
+    if (error) throw error;
+    if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
+    abEnabled = !!cfg.enabled;
+    pill.textContent = !abEnabled ? "Pausada" : cfg.dry_run ? "Activa · simulación" : "Activa · real";
+    pill.className = abEnabled ? "pill" : "pill pending";
+    btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
+    st.textContent = `Pares: ${(cfg.pairs || []).join(", ")} · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d · Caídas: ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
+    const label = { ok: "Comprada", dry_run: "Simulada", error: "Error", pending: "Pendiente" };
+    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+      : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
+  } catch (e) {
+    pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
+  }
+}
+async function toggleAutobuy() {
+  const btn = $("abToggle"); btn.disabled = true;
+  try {
+    const { error } = await sb.from("kraken_autobuy_config").update({ enabled: !abEnabled, updated_at: new Date().toISOString() }).eq("id", 1);
+    if (error) throw error;
+    await loadAutobuy();
+  } catch (e) { $("abStatus").textContent = `No se pudo cambiar: ${e.message || "error"}.`; }
+  finally { btn.disabled = false; }
+}
+
 async function validateAndOpen(session) {
   if (!session?.user || session.user.id !== OWNER_UID ||
       String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
@@ -281,7 +312,8 @@ async function validateAndOpen(session) {
   await Promise.all([
     loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
-    loadTradeRepublic()
+    loadTradeRepublic(),
+    loadAutobuy()
   ]);
 }
 
@@ -373,6 +405,7 @@ if (!sb) {
     const { data } = await sb.auth.getSession();
     if (data.session) loadKraken(data.session.access_token);
   });
+  $("abToggle")?.addEventListener("click", toggleAutobuy);
   $("trImport")?.addEventListener("click", () => $("trFile").click());
   $("trFile")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; if (f) importTrFile(f); });
 
