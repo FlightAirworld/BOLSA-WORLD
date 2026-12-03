@@ -38,3 +38,7 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 .summary-card small{display:block;letter-spacing:.12em;opacity:.7;font-size:.7rem;margin-bottom:6px}
 .summary-card b{font-size:1.5rem}
 .account-card .primary-button{margin:8px 8px 8px 0;width:auto;padding:10px 16px}
+
+.up{color:#4ade80}.down{color:#f87171}
+.summary-card span.tiny{display:block;margin-top:4px}
+td.asset small{font-weight:400}

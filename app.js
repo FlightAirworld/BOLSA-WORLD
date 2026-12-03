@@ -112,9 +112,9 @@ function renderKrakenStatus() {
   const st = $("krakenStatus"); if (!st || !krakenStamp) return;
   st.textContent = `Saldo actualizado: ${krakenStamp}.` + (krakenMode ? ` Compra automática: ${krakenMode}.` : "");
 }
-async function loadKraken(accessToken) {
+async function loadKraken(accessToken, silent = false) {
   const pill = $("krakenPill"), status = $("krakenStatus"), rows = $("krakenRows"), total = $("krakenTotal");
-  pill.textContent = "Consultando…"; pill.className = "pill pending";
+  if (!silent) { pill.textContent = "Consultando…"; pill.className = "pill pending"; }
   try {
     const r = await fetch(`${SUPABASE_URL}/functions/v1/kraken-portfolio`, {
       headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${accessToken}` }
@@ -129,13 +129,19 @@ async function loadKraken(accessToken) {
       return;
     }
     const list = Array.isArray(d.balances) ? d.balances : [];
+    const pct = (v) => v === null || v === undefined ? "—" : `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${number(v, 2)}%</span>`;
     rows.innerHTML = list.length ? list.map(b => `<tr>
-      <td class="asset">${esc(b.asset)}</td><td>${number(b.amount, 8)}</td>
+      <td class="asset">${esc(b.asset)}<br><small class="muted">${number(b.amount, 6)}</small></td>
       <td>${b.eur_price === null ? "—" : money(b.eur_price)}</td>
+      <td>${b.asset === "EUR" ? "—" : pct(b.change_pct)}</td>
       <td>${b.eur_value === null ? "sin precio en €" : money(b.eur_value)}</td></tr>`).join("")
       : '<tr><td colspan="4" class="muted">La cuenta no tiene saldo.</td></tr>';
     total.textContent = money(d.total_eur);
+    const ch = $("krakenChange");
+    if (ch) ch.innerHTML = d.change_pct === null || d.change_pct === undefined ? "" : `Hoy: ${pct(d.change_pct)} (${d.change_eur >= 0 ? "+" : ""}${money(d.change_eur)})`;
+    const live = $("krakenLive"); if (live) live.textContent = "En directo: se actualiza cada 30 s. «Hoy» = variación desde la apertura de las 00:00 UTC.";
     pill.textContent = "Conectado · solo lectura"; pill.className = "pill";
+    const pp = $("portfolioPill"); if (pp) { pp.textContent = "En directo"; pp.className = "pill"; }
     krakenStamp = new Date(d.updated_at).toLocaleString("es-ES"); renderKrakenStatus();
   } catch (e) {
     pill.textContent = "Error"; pill.className = "pill pending";
@@ -232,7 +238,7 @@ async function loadTradeRepublic() {
       all = all.concat(data); if (data.length < 1000) break; from += 1000;
     }
     if (!all.length) {
-      rows.innerHTML = '<tr><td colspan="4" class="muted">Todavía no has importado ningún CSV.</td></tr>';
+      rows.innerHTML = '<tr><td colspan="3" class="muted">Todavía no has importado ningún CSV.</td></tr>';
       pill.textContent = "Sin importar"; pill.className = "pill pending"; total.textContent = "—"; summary.textContent = "";
       return;
     }
@@ -248,14 +254,15 @@ async function loadTradeRepublic() {
       pos.set(k, p);
     }
     const open = [...pos.values()].filter(p => p.shares > 1e-6).sort((a, b) => b.cost - a.cost);
-    rows.innerHTML = open.length ? open.map(p => `<tr><td class="asset">${esc(p.name)}</td><td>${number(p.shares, 6)}</td>
-      <td>${money(p.cost / p.shares)}</td><td>${money(p.cost)}</td></tr>`).join("")
-      : '<tr><td colspan="4" class="muted">No hay posiciones abiertas en el archivo.</td></tr>';
+    const totalCost = open.reduce((s, p) => s + p.cost, 0);
+    rows.innerHTML = open.length ? open.map(p => `<tr><td class="asset">${esc(p.name)}<br><small class="muted">${number(p.shares, 6)} uds · medio ${money(p.cost / p.shares)}</small></td>
+      <td>${money(p.cost)}</td><td>${totalCost > 0 ? number(p.cost / totalCost * 100, 1) : "0"}%</td></tr>`).join("")
+      : '<tr><td colspan="3" class="muted">No hay posiciones abiertas en el archivo.</td></tr>';
     total.textContent = money(open.reduce((s, p) => s + p.cost, 0));
     pill.textContent = `${all.length} movimientos`; pill.className = "pill";
     summary.textContent = `Coste medio calculado con compras y ventas del CSV (incluye comisiones). Dividendos cobrados: ${money(dividends)}. Sin precio de mercado: Trade Republic no ofrece API oficial.`;
   } catch (e) {
-    rows.innerHTML = `<tr><td colspan="4" class="muted">No se pudieron cargar: ${esc(e.message || "error")}.</td></tr>`;
+    rows.innerHTML = `<tr><td colspan="3" class="muted">No se pudieron cargar: ${esc(e.message || "error")}.</td></tr>`;
   }
 }
 async function importTrFile(file) {
@@ -315,6 +322,15 @@ async function validateAndOpen(session) {
     return;
   }
   showPrivatePanel();
+  if (!window.__krakenTimer) {
+    const tick = async () => {
+      if (document.hidden) return;
+      const { data } = await sb.auth.getSession();
+      if (data.session) loadKraken(data.session.access_token, true);
+    };
+    window.__krakenTimer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+  }
   await Promise.all([
     loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
