@@ -137,6 +137,9 @@ async function loadKraken(accessToken, silent = false) {
       <td>${b.eur_value === null ? "sin precio en €" : money(b.eur_value)}</td></tr>`).join("")
       : '<tr><td colspan="4" class="muted">La cuenta no tiene saldo.</td></tr>';
     total.textContent = money(d.total_eur);
+    krakenPrices = Object.fromEntries(list.filter(b => b.eur_price !== null).map(b => [b.asset, b.eur_price]));
+    renderPnl();
+    addEquityPoint(Date.now(), Number(d.total_eur));
     const ch = $("krakenChange");
     if (ch) ch.innerHTML = d.change_pct === null || d.change_pct === undefined ? "" : `Hoy: ${pct(d.change_pct)} (${d.change_eur >= 0 ? "+" : ""}${money(d.change_eur)})`;
     const live = $("krakenLive"); if (live) live.textContent = "En directo: se actualiza cada 30 s. «Hoy» = variación desde la apertura de las 00:00 UTC.";
@@ -159,6 +162,9 @@ async function loadAutobuy() {
     if (error) throw error;
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
+    abSellPct = Number(cfg.sell_pct) || 0;
+    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
+    if (!lotsErr) { botLots = lots || []; renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
@@ -182,6 +188,121 @@ async function toggleAutobuy() {
   finally { btn.disabled = false; }
 }
 
+// ---------- Ganancias y pérdidas de la compra automática ----------
+const FEE = 0.004; // comisión estimada por operación (aprox.)
+let krakenPrices = {};   // activo -> precio en EUR (de kraken-portfolio)
+let botLots = null;      // compras del bot (kraken_autobuy_log)
+let abSellPct = 25;
+const signed = (v) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
+const cls = (v) => (v >= 0 ? "up" : "down");
+function renderPnl() {
+  if (!botLots) return;
+  let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
+  const rows = botLots.map(l => {
+    const cost = Number(l.eur), vol = Number(l.volume);
+    const when = new Date(l.created_at).toLocaleString("es-ES");
+    const target = Number(l.price) * (1 + abSellPct / 100);
+    const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
+    let state, value = "—", res = null;
+    if (l.sold) {
+      value = vol * Number(l.sell_price) * (1 - FEE);
+      res = value - cost; nSold++;
+      if (res >= 0) gain += res; else { loss += -res; nLoss++; }
+      state = '<span class="pill">Vendida</span>';
+    } else {
+      const px = krakenPrices[String(l.pair).replace(/EUR$/, "")];
+      nOpen++; openCost += cost;
+      if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; } else noPrice++;
+      state = '<span class="pill pending">Abierta</span>';
+    }
+    const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
+    return `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
+      <td>${typeof value === "number" ? money(value) : "—"}</td>
+      <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td></tr>`;
+  });
+  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="7" class="muted">Todavía no hay compras del bot.</td></tr>';
+  const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
+  $("pnlGainSub").textContent = `${nSold} venta${nSold === 1 ? "" : "s"} cerrada${nSold === 1 ? "" : "s"}`;
+  const lo = $("pnlLoss"); lo.textContent = money(loss); lo.className = loss > 0 ? "down" : "up";
+  $("pnlLossSub").textContent = nLoss ? `${nLoss} venta${nLoss === 1 ? "" : "s"} con pérdida` : "Ninguna venta con pérdida";
+  const op = $("pnlOpen"); op.textContent = signed(openPnl); op.className = cls(openPnl);
+  $("pnlOpenSub").textContent = `${nOpen} compra${nOpen === 1 ? "" : "s"} abierta${nOpen === 1 ? "" : "s"} · ${money(openCost)} invertidos · latente`;
+  const total = gain - loss + openPnl, t = $("pnlTotal"); t.textContent = signed(total); t.className = cls(total);
+  $("pnlTotalSub").textContent = `Realizado ${signed(gain - loss)} · latente ${signed(openPnl)}`;
+  const pill = $("pnlPill"); pill.textContent = noPrice ? "Faltan precios" : "Actualizado"; pill.className = noPrice ? "pill pending" : "pill";
+}
+
+// ---------- Gráfica en tiempo real del valor de la cartera ----------
+const RANGE_MS = { "1h": 3600e3, "24h": 86400e3, "7d": 7 * 86400e3, "todo": Infinity };
+let eqChart = null, eqRange = "24h";
+const fmtTime = (ms, long) => new Date(ms).toLocaleString("es-ES", long
+  ? { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }
+  : (eqRange === "1h" || eqRange === "24h" ? { hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "short" }));
+function ensureChart() {
+  if (eqChart || !window.Chart) return eqChart;
+  const ctx = $("equityChart").getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 0, 300);
+  grad.addColorStop(0, "rgba(231,189,99,.30)"); grad.addColorStop(1, "rgba(231,189,99,0)");
+  eqChart = new Chart(ctx, {
+    type: "line",
+    data: { datasets: [{ data: [], borderColor: "#e7bd63", backgroundColor: grad, fill: true, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .25 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        title: (items) => fmtTime(items[0].parsed.x, true),
+        label: (item) => money(item.parsed.y) } } },
+      scales: {
+        x: { type: "linear", grid: { color: "#25324933" }, ticks: { color: "#91a0b8", maxTicksLimit: 6, callback: (v) => fmtTime(v, false) } },
+        y: { grace: "5%", grid: { color: "#253249" }, ticks: { color: "#91a0b8", callback: (v) => money(v) } }
+      }
+    }
+  });
+  return eqChart;
+}
+function updateChartInfo() {
+  const d = eqChart?.data.datasets[0].data || [], info = $("chartInfo");
+  if (!d.length) { info.textContent = "Aún no hay historial. Se guarda un punto cada 5 min (y cada 30 s con el panel abierto)."; return; }
+  const first = d[0].y, last = d[d.length - 1].y, diff = last - first;
+  info.innerHTML = `Ahora: <b>${money(last)}</b> · Variación en el periodo: <span class="${cls(diff)}">${signed(diff)}</span> · ${d.length} puntos. Incluye ingresos o retiradas de fondos si los hubo.`;
+}
+function addEquityPoint(ms, v) {
+  const c = ensureChart(); if (!c || !Number.isFinite(v)) return;
+  const data = c.data.datasets[0].data, last = data[data.length - 1];
+  if (last && Math.abs(ms - last.x) < 20000) return; // evita duplicados (función + tiempo real)
+  data.push({ x: ms, y: v });
+  const lim = RANGE_MS[eqRange]; if (lim !== Infinity) while (data.length && data[0].x < Date.now() - lim) data.shift();
+  c.update("none"); updateChartInfo();
+}
+async function loadEquity() {
+  const info = $("chartInfo");
+  if (!ensureChart()) { info.textContent = "No se pudo cargar la librería de gráficas."; return; }
+  try {
+    let q = sb.from("kraken_equity").select("ts,total_eur").order("ts", { ascending: false }).limit(5000);
+    if (RANGE_MS[eqRange] !== Infinity) q = q.gte("ts", new Date(Date.now() - RANGE_MS[eqRange]).toISOString());
+    const { data, error } = await q; if (error) throw error;
+    eqChart.data.datasets[0].data = (data || []).reverse().map(r => ({ x: Date.parse(r.ts), y: Number(r.total_eur) }));
+    eqChart.update("none"); updateChartInfo();
+  } catch (e) { info.textContent = `No se pudo leer el historial: ${e.message || "error"}.`; }
+}
+function subscribeEquity() {
+  if (window.__eqChan) return;
+  const pill = $("chartPill");
+  window.__eqChan = sb.channel("equity-live")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "kraken_equity" },
+        (p) => addEquityPoint(Date.parse(p.new.ts), Number(p.new.total_eur)))
+    .subscribe((st) => {
+      const ok = st === "SUBSCRIBED";
+      pill.textContent = ok ? "En directo" : "Reconectando…"; pill.className = ok ? "pill" : "pill pending";
+    });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("#rangeBtns button"); if (!b) return;
+  eqRange = b.dataset.range;
+  document.querySelectorAll("#rangeBtns button").forEach(x => x.classList.toggle("active", x === b));
+  loadEquity();
+});
+
 async function validateAndOpen(session) {
   if (!session?.user || session.user.id !== OWNER_UID ||
       String(session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
@@ -202,8 +323,10 @@ async function validateAndOpen(session) {
   await Promise.all([
     loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
-    loadAutobuy()
+    loadAutobuy(),
+    loadEquity()
   ]);
+  subscribeEquity();
 }
 
 if (!sb) {
@@ -293,6 +416,7 @@ if (!sb) {
   $("abToggle")?.addEventListener("click", toggleAutobuy);
 
   signOutButton.addEventListener("click", async () => {
+    await sb.removeAllChannels(); window.__eqChan = null;
     await sb.auth.signOut();
     showLogin("Has cerrado la sesión.");
   });

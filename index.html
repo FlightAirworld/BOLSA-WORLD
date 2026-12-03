@@ -38,6 +38,18 @@
 </section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">VISIÓN CONJUNTA</p><h2>Cartera</h2></div><span id="portfolioPill" class="pill pending">Esperando datos</span></section>
 <section class="summary-grid"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div></section>
+<section class="section-head portfolio-heading"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ganancias y pérdidas</h2></div><span id="pnlPill" class="pill pending">Calculando…</span></section>
+<section class="summary-grid">
+<div class="summary-card"><small>GANANCIA REALIZADA</small><b id="pnlGain">—</b><span id="pnlGainSub" class="tiny muted"></span></div>
+<div class="summary-card"><small>PÉRDIDA REALIZADA</small><b id="pnlLoss">—</b><span id="pnlLossSub" class="tiny muted"></span></div>
+<div class="summary-card"><small>EN CURSO · SIN VENDER</small><b id="pnlOpen">—</b><span id="pnlOpenSub" class="tiny muted"></span></div>
+<div class="summary-card"><small>RESULTADO TOTAL</small><b id="pnlTotal">—</b><span id="pnlTotalSub" class="tiny muted"></span></div>
+</section>
+<section class="telegram-section chart-section"><div class="section-head"><div><p class="eyebrow">TIEMPO REAL</p><h2>Valor de la cartera</h2></div><div class="range-btns" id="rangeBtns"><button type="button" data-range="1h">1 h</button><button type="button" data-range="24h" class="active">24 h</button><button type="button" data-range="7d">7 d</button><button type="button" data-range="todo">Todo</button></div><span id="chartPill" class="pill pending">Conectando…</span></div>
+<div class="chart-box"><canvas id="equityChart" aria-label="Gráfica del valor de la cartera en euros"></canvas></div><p id="chartInfo" class="tiny muted">Cargando historial…</p></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Resultado por compra</h2></div></div>
+<div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>RESULTADO</th></tr></thead><tbody id="pnlRows"><tr><td colspan="7" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.</p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Saldos</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>PRECIO</th><th>HOY</th><th>VALOR</th></tr></thead><tbody id="krakenRows"><tr><td colspan="4" class="muted">Cargando…</td></tr></tbody></table></div><p id="krakenLive" class="tiny muted"></p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Compra automática</h2></div><span id="abPill" class="pill pending">Comprobando…</span></div>
@@ -55,5 +67,6 @@
 </section>
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=7"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="app.js?v=8"></script>
 </body></html>
