@@ -34,17 +34,12 @@
 </section>
 <main id="privatePanel" class="wrap" hidden>
 <section class="accounts">
-<article class="account-card"><div class="account-top"><div class="provider-icon kraken">K</div><span id="krakenPill" class="pill pending">Comprobando…</span></div><h2>Kraken</h2><p class="muted">Criptomonedas · Mercado Spot</p><p id="krakenStatus" class="account-description">Saldos en solo lectura desde Supabase. Las claves API nunca se exponen en el navegador.</p><button id="krakenRefresh" class="primary-button" type="button">Actualizar saldo</button> <a class="primary" href="https://pro.kraken.com/" target="_blank" rel="noopener">Abrir Kraken Pro</a></article>
-<article class="account-card"><div class="account-top"><div class="provider-icon trade">TR</div><span id="trPill" class="pill pending">Sin importar</span></div><h2>Trade Republic</h2><p class="muted">Acciones · ETF · Cripto</p><p id="trStatus" class="account-description">Importa el extracto de transacciones en CSV (app de Trade Republic → Perfil → Documentos → Exportar). No hay API oficial: no se usan conexiones no oficiales ni se envían órdenes.</p><input id="trFile" type="file" accept=".csv,text/csv" hidden><button id="trImport" class="primary-button" type="button">Importar CSV</button> <a class="primary" href="https://traderepublic.com/" target="_blank" rel="noopener">Abrir Trade Republic</a></article>
+<article class="account-card"><div class="account-top"><div class="provider-icon kraken">K</div><span id="krakenPill" class="pill pending">Comprobando…</span></div><h2>Kraken</h2><p class="muted">Criptomonedas · Mercado Spot</p><p id="krakenStatus" class="account-description">Saldos desde Supabase. Las claves API nunca se exponen en el navegador.</p><button id="krakenRefresh" class="primary-button" type="button">Actualizar saldo</button> <a class="primary" href="https://pro.kraken.com/" target="_blank" rel="noopener">Abrir Kraken Pro</a></article>
 </section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">VISIÓN CONJUNTA</p><h2>Cartera</h2></div><span id="portfolioPill" class="pill pending">Esperando datos</span></section>
-<section class="summary-grid"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div><div class="summary-card"><small>TRADE REPUBLIC · COSTE INVERTIDO</small><b id="trTotal">—</b></div></section>
-<p class="tiny muted">Son cifras de distinto tipo (valor de mercado frente a coste), por eso no se suman. No se inventan saldos ni operaciones.</p>
+<section class="summary-grid"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Saldos</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>PRECIO</th><th>HOY</th><th>VALOR</th></tr></thead><tbody id="krakenRows"><tr><td colspan="4" class="muted">Cargando…</td></tr></tbody></table></div><p id="krakenLive" class="tiny muted"></p></section>
-<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">TRADE REPUBLIC</p><h2>Dónde tienes invertido</h2></div></div>
-<div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>COSTE TOTAL</th><th>PESO</th></tr></thead><tbody id="trRows"><tr><td colspan="3" class="muted">Cargando…</td></tr></tbody></table></div>
-<p id="trSummary" class="tiny muted"></p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Compra automática</h2></div><span id="abPill" class="pill pending">Comprobando…</span></div>
 <p id="abStatus" class="muted telegram-help">Compra cuando baja y vende solo lo que ha comprado al subir. Con topes de gasto.</p>
 <button id="abToggle" class="primary-button" type="button" hidden>Pausar</button>
@@ -55,11 +50,10 @@
 <p id="telegramStatus" class="tiny muted">Consultando los registros guardados.</p></section>
 <section class="section-head"><div><p class="eyebrow">SEGURIDAD</p><h2>Estado de la plataforma</h2></div></section>
 <section class="security-list">
-<div><span class="dot good-dot"></span><span><b>Kraken</b><small>Saldos en solo lectura. La compra automática envía órdenes de compra (en caídas) y de venta (solo de lo que compró), con topes de gasto, y se puede pausar desde el panel.</small></span></div>
-<div><span class="dot good-dot"></span><span><b>Trade Republic</b><small>Importación manual de CSV, guardada con acceso exclusivo de la cuenta propietaria. Sin automatizaciones ni accesos de terceros.</small></span></div>
+<div><span class="dot good-dot"></span><span><b>Kraken</b><small>La compra automática envía órdenes de compra (en caídas) y de venta (solo de lo que compró), con topes de gasto, y se puede pausar desde el panel.</small></span></div>
 <div><span class="dot good-dot"></span><span><b>Sin simulaciones de inversión</b><small>Se han retirado del nuevo panel los saldos virtuales y las operaciones ficticias.</small></span></div>
 </section>
-<footer><span>🌎 BOLSA WORLD</span><span>Kraken · Trade Republic · Telegram</span></footer>
+<footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body></html>

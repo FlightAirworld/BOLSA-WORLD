@@ -140,7 +140,7 @@ async function loadKraken(accessToken, silent = false) {
     const ch = $("krakenChange");
     if (ch) ch.innerHTML = d.change_pct === null || d.change_pct === undefined ? "" : `Hoy: ${pct(d.change_pct)} (${d.change_eur >= 0 ? "+" : ""}${money(d.change_eur)})`;
     const live = $("krakenLive"); if (live) live.textContent = "En directo: se actualiza cada 30 s. «Hoy» = variación desde la apertura de las 00:00 UTC.";
-    pill.textContent = "Conectado · solo lectura"; pill.className = "pill";
+    pill.textContent = "Conectado"; pill.className = "pill";
     const pp = $("portfolioPill"); if (pp) { pp.textContent = "En directo"; pp.className = "pill"; }
     krakenStamp = new Date(d.updated_at).toLocaleString("es-ES"); renderKrakenStatus();
   } catch (e) {
@@ -148,138 +148,6 @@ async function loadKraken(accessToken, silent = false) {
     status.textContent = `No se pudo leer Kraken: ${e.message || "error de conexión"}.`;
     rows.innerHTML = '<tr><td colspan="4" class="muted">Sin datos.</td></tr>';
   }
-}
-
-// ---------- Trade Republic (importación CSV) ----------
-function parseCSV(text) {
-  text = text.replace(/^\uFEFF/, "");
-  const first = text.split(/\r?\n/, 1)[0] || "";
-  const delim = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
-  const out = []; let row = [], cur = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c;
-    } else if (c === '"') q = true;
-    else if (c === delim) { row.push(cur); cur = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cur); cur = ""; if (row.some(x => x !== "")) out.push(row); row = [];
-    } else cur += c;
-  }
-  row.push(cur); if (row.some(x => x !== "")) out.push(row);
-  return out;
-}
-const normKey = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-function parseNum(v) {
-  if (v === undefined || v === null) return null;
-  let s = String(v).replace(/[^\d.,\-]/g, "");
-  if (!s || s === "-") return null;
-  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
-  if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  else if (lc > -1) s = s.replace(",", ".");
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
-}
-function parseDate(v) {
-  const s = String(v || "").trim(); if (!s) return null;
-  const m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
-  const d = m ? new Date(`${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T12:00:00Z`) : new Date(s);
-  return isNaN(d) ? null : d.toISOString();
-}
-function mapTrRows(table) {
-  if (table.length < 2) throw new Error("El archivo está vacío.");
-  const head = table[0].map(normKey);
-  const col = (names) => { for (const n of names) { const i = head.indexOf(n); if (i > -1) return i; } return -1; };
-  const C = {
-    date: col(["datetime", "date", "fecha", "timestamp"]),
-    type: col(["type", "tipo", "category", "categoria"]),
-    name: col(["name", "nombre", "asset", "activo"]),
-    symbol: col(["symbol", "isin", "simbolo"]),
-    shares: col(["shares", "cantidad", "acciones", "quantity", "unidades"]),
-    price: col(["price", "precio", "precio por accion"]),
-    amount: col(["amount", "importe", "total", "valor"]),
-    fee: col(["fee", "comision", "comisiones"]),
-    cur: col(["currency", "moneda", "divisa"]),
-    id: col(["transaction_id", "id", "id de transaccion"])
-  };
-  if (C.type < 0 || C.date < 0) throw new Error("No reconozco las columnas. Exporta las transacciones desde la app de Trade Republic.");
-  const g = (r, i) => (i > -1 ? r[i] : undefined);
-  const items = [];
-  for (const r of table.slice(1)) {
-    const t = normKey(g(r, C.type));
-    const kind = /buy|compra/.test(t) ? "buy" : /sell|venta/.test(t) ? "sell" : /dividend/.test(t) ? "dividend" : null;
-    if (!kind) continue;
-    const executed_at = parseDate(g(r, C.date));
-    const shares = parseNum(g(r, C.shares)), price = parseNum(g(r, C.price));
-    const amount = parseNum(g(r, C.amount)), fee = parseNum(g(r, C.fee));
-    const name = (g(r, C.name) || "").trim() || null, symbol = (g(r, C.symbol) || "").trim() || null;
-    if (kind !== "dividend" && (!shares || shares === 0)) continue;
-    const ext = (g(r, C.id) || "").trim() ||
-      [executed_at, kind, symbol || name, shares, amount].join("|");
-    items.push({
-      external_id: ext, executed_at, kind, name, symbol,
-      shares: shares === null ? null : Math.abs(shares), price: price === null ? null : Math.abs(price),
-      amount: amount === null ? null : Math.abs(amount), fee: fee === null ? null : Math.abs(fee),
-      currency: (g(r, C.cur) || "EUR").trim().toUpperCase().slice(0, 3) || "EUR"
-    });
-  }
-  if (!items.length) throw new Error("No he encontrado compras, ventas ni dividendos en el archivo.");
-  return items;
-}
-async function loadTradeRepublic() {
-  const rows = $("trRows"), pill = $("trPill"), total = $("trTotal"), summary = $("trSummary");
-  try {
-    let all = [], from = 0;
-    for (;;) {
-      const { data, error } = await sb.from("tr_transactions").select("*")
-        .order("executed_at", { ascending: true }).range(from, from + 999);
-      if (error) throw error;
-      all = all.concat(data); if (data.length < 1000) break; from += 1000;
-    }
-    if (!all.length) {
-      rows.innerHTML = '<tr><td colspan="3" class="muted">Todavía no has importado ningún CSV.</td></tr>';
-      pill.textContent = "Sin importar"; pill.className = "pill pending"; total.textContent = "—"; summary.textContent = "";
-      return;
-    }
-    const pos = new Map(); let dividends = 0;
-    for (const t of all) {
-      if (t.kind === "dividend") { dividends += Number(t.amount) || 0; continue; }
-      const k = t.symbol || t.name || "?";
-      const p = pos.get(k) || { name: t.name || t.symbol || k, shares: 0, cost: 0 };
-      const sh = Number(t.shares) || 0;
-      const value = Number(t.amount) || sh * (Number(t.price) || 0);
-      if (t.kind === "buy") { p.shares += sh; p.cost += value + (Number(t.fee) || 0); }
-      else { const avg = p.shares > 0 ? p.cost / p.shares : 0; p.cost -= avg * Math.min(sh, p.shares); p.shares = Math.max(0, p.shares - sh); }
-      pos.set(k, p);
-    }
-    const open = [...pos.values()].filter(p => p.shares > 1e-6).sort((a, b) => b.cost - a.cost);
-    const totalCost = open.reduce((s, p) => s + p.cost, 0);
-    rows.innerHTML = open.length ? open.map(p => `<tr><td class="asset">${esc(p.name)}<br><small class="muted">${number(p.shares, 6)} uds · medio ${money(p.cost / p.shares)}</small></td>
-      <td>${money(p.cost)}</td><td>${totalCost > 0 ? number(p.cost / totalCost * 100, 1) : "0"}%</td></tr>`).join("")
-      : '<tr><td colspan="3" class="muted">No hay posiciones abiertas en el archivo.</td></tr>';
-    total.textContent = money(open.reduce((s, p) => s + p.cost, 0));
-    pill.textContent = `${all.length} movimientos`; pill.className = "pill";
-    summary.textContent = `Coste medio calculado con compras y ventas del CSV (incluye comisiones). Dividendos cobrados: ${money(dividends)}. Sin precio de mercado: Trade Republic no ofrece API oficial.`;
-  } catch (e) {
-    rows.innerHTML = `<tr><td colspan="3" class="muted">No se pudieron cargar: ${esc(e.message || "error")}.</td></tr>`;
-  }
-}
-async function importTrFile(file) {
-  const status = $("trStatus"), btn = $("trImport");
-  btn.disabled = true; status.textContent = "Leyendo el archivo…";
-  try {
-    const items = mapTrRows(parseCSV(await file.text()));
-    for (let i = 0; i < items.length; i += 200) {
-      const { error } = await sb.from("tr_transactions")
-        .upsert(items.slice(i, i + 200), { onConflict: "user_id,external_id", ignoreDuplicates: true });
-      if (error) throw error;
-    }
-    status.textContent = `Importados ${items.length} movimientos (los repetidos se ignoran). Puedes volver a importar sin duplicar.`;
-    await loadTradeRepublic();
-  } catch (e) {
-    status.textContent = `No se pudo importar: ${e.message || "error"}.`;
-  } finally { btn.disabled = false; $("trFile").value = ""; }
 }
 
 // ---------- Kraken · compra automática (estado y pausa) ----------
@@ -295,7 +163,7 @@ async function loadAutobuy() {
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
-    st.textContent = `${(cfg.pairs || []).length} monedas vigiladas · Compra ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% desde el máximo de 30 d` + (Number(cfg.dca_eur) > 0 ? ` · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + (Number(cfg.sell_pct) > 0 ? ` · Vende lo comprado al subir ${cfg.sell_pct}%` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    st.textContent = `Vigila todas las monedas en EUR de Kraken con liquidez · Compra ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% desde el máximo de 30 d` + (Number(cfg.dca_eur) > 0 ? ` · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + (Number(cfg.sell_pct) > 0 ? ` · Vende lo comprado al subir ${cfg.sell_pct}%` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
     rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
@@ -334,7 +202,6 @@ async function validateAndOpen(session) {
   await Promise.all([
     loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
-    loadTradeRepublic(),
     loadAutobuy()
   ]);
 }
@@ -428,8 +295,6 @@ if (!sb) {
     if (data.session) loadKraken(data.session.access_token);
   });
   $("abToggle")?.addEventListener("click", toggleAutobuy);
-  $("trImport")?.addEventListener("click", () => $("trFile").click());
-  $("trFile")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; if (f) importTrFile(f); });
 
   signOutButton.addEventListener("click", async () => {
     await sb.auth.signOut();
