@@ -163,16 +163,16 @@ async function loadAutobuy() {
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
     abSellPct = Number(cfg.sell_pct) || 0;
-    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
+    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip20", "dip25", "dip30"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
     if (!lotsErr) { botLots = lots || []; renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
-    st.textContent = `Vigila todas las monedas en EUR de Kraken con liquidez · Compra ${money(cfg.dip_eur)} si baja ${cfg.dip_pct}% desde el máximo de 30 d` + (Number(cfg.dca_eur) > 0 ? ` · Periódica: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + (Number(cfg.sell_pct) > 0 ? ` · Vende lo comprado al subir ${cfg.sell_pct}%` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    st.textContent = `Vigila criptomonedas EUR líquidas · Presupuesto por ciclo ${money(cfg.dip_eur)}: compras al −20/−25/−30% del máximo 30d (40/30/30) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
-    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
@@ -201,7 +201,11 @@ function renderPnl() {
   const rows = botLots.map(l => {
     const cost = Number(l.eur), vol = Number(l.volume);
     const when = new Date(l.created_at).toLocaleString("es-ES");
-    const target = Number(l.price) * (1 + abSellPct / 100);
+    const openPairLots = botLots.filter(x => x.pair === l.pair && !x.sold);
+    const pairCost = openPairLots.reduce((s, x) => s + Number(x.eur || 0), 0);
+    const pairVol = openPairLots.reduce((s, x) => s + Number(x.volume || 0), 0);
+    const avgEntry = pairVol > 0 ? pairCost / pairVol : Number(l.price);
+    const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100);
     const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
     let state, value = "—", res = null;
     if (l.sold) {

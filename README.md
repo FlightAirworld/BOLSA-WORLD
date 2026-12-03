@@ -29,24 +29,34 @@ Panel personal para Kraken, conservando el seguimiento de anotaciones de Telegra
 - En Supabase Auth > URL Configuration, la URL de redirección permitida debe incluir el dominio publicado, por ejemplo `https://bolsa-world.onrender.com/**`.
 
 ## Compra automática en Kraken (REAL)
-Función `kraken-autobuy`, ejecutada cada hora por `pg_cron` (minuto 5). Opera en real, sin modo simulación.
+Función `kraken-autobuy`, ejecutada por `pg_cron`. Las órdenes son reales cuando `enabled = true`; esta actualización no activa el bot.
 
-- **Universo**: todas las criptomonedas con par `XXXEUR` online en Kraken, excluidas stablecoins, divisas y acciones tokenizadas. Filtro de liquidez: volumen 24 h ≥ `min_volume_eur` (2.000 € por defecto; 0 = sin filtro) y diferencial compra/venta ≤ 3 %.
-- **Compra**: cuando el precio cae `dip_pct` % (20) desde su máximo de 30 días, compra `dip_eur` € a mercado. Espera `dip_cooldown_days` días antes de repetir en la misma moneda.
-- **Venta**: solo lo que compró el bot (tabla `kraken_autobuy_log`), cuando el precio sube `sell_pct` % (25) sobre el precio de compra de ese lote.
-- **Telegram**: aviso de cada compra y venta con saldo en EUR y valor total de la cuenta; también errores y falta de saldo.
-- **Pausa**: botón en el panel (`enabled` en `kraken_autobuy_config`).
-- Los máximos de 30 días se guardan en `kraken_high30` y se refrescan poco a poco para respetar el límite de la API.
-- Nunca cancela ni retira. Solo llama a `Balance` y `AddOrder`.
+- **Universo cripto**: pares `XXXEUR` online en Kraken, excluidas stablecoins, divisas y acciones tokenizadas. Se mantienen los filtros de liquidez y diferencial.
+- **Referencia**: máximo de las últimas 30 velas diarias completas almacenado en `kraken_high30`. No se permite comprar si el dato tiene más de 36 horas.
+- **Compras escalonadas por ciclo**: `dip_eur` representa el presupuesto TOTAL del ciclo y se reparte en 40 % al −20 %, 30 % al −25 % y 30 % al −30 % desde el mismo máximo de referencia. El máximo queda congelado en `reference_high` al comenzar el ciclo. Cada tramo solo puede ejecutarse una vez por ciclo.
+- **Venta cripto**: cierra la posición completa que haya registrado el bot cuando el precio alcanza +25 % bruto sobre el coste medio ponderado de sus compras abiertas. Comisiones y deslizamiento reducen el beneficio neto. No vende unidades ajenas a las registradas por el bot.
+- **Reinicio del ciclo**: después de cerrar la posición completa, se toma el máximo móvil de 30 días actualizado para el siguiente ciclo.
+- **Acciones tokenizadas USD**: conservan su configuración y regla de compra/venta independientes.
+- **DCA**: la migración pone `dca_eur = 0` para que no se mezclen compras periódicas adicionales con la estrategia escalonada.
+- **Posiciones antiguas**: los lotes `dip` existentes sin `reference_high` se mantienen para su gestión de venta, pero no disparan nuevos tramos hasta cerrar la posición, evitando mezclar ciclos con referencias desconocidas.
+- **Seguridad**: no se cambian credenciales ni se habilita el bot. La función mantiene sus límites duros y solo registra órdenes del propio bot.
+
+### Actualización de esta estrategia
+1. Ejecuta `supabase/functions/migrations/kraken_crypto_tiers.sql` en Supabase > SQL Editor.
+2. Despliega la Edge Function `kraken-autobuy` y publica el panel actualizado.
+3. Comprueba el estado con `{"ping": true}`: solo consulta saldo y refresca máximos; no compra ni vende.
+4. Revisa `dip_eur`, `max_order_eur`, `max_day_eur`, `max_month_eur`, `min_reserve_eur` y `dca_eur` antes de activar.
+5. La estrategia no debe considerarse validada hasta probar los cálculos, las comisiones y las ejecuciones con importes pequeños y límites conservadores.
 
 Topes duros en el código (no se pueden superar desde la base de datos): 25 €/orden, 50 €/día, 300 €/mes. Los topes configurables (`max_order_eur`, `max_day_eur`, `max_month_eur`) pueden ser menores.
 
 ### Puesta en marcha
-1. **SQL**: ejecuta `supabase/functions/migrations/kraken_autobuy.sql` en Supabase > SQL Editor.
-2. **Clave API nueva** en Kraken (Settings > API) con solo: Query Funds, Query Open Orders & Trades, Create & Modify Orders. Sin retiros. No reutilices la clave de solo lectura.
-3. **Secrets** de Supabase: `KRAKEN_TRADE_KEY`, `KRAKEN_TRADE_SECRET`, `AUTOBUY_CRON_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
-4. **Desplegar**: `supabase functions deploy kraken-autobuy --no-verify-jwt` (la función se autentica sola: cabecera `x-cron-secret` o JWT del propietario).
-5. **Programar** (SQL; sustituye el secreto):
+1. **SQL inicial** (si aún no existe el bot): ejecuta `supabase/functions/migrations/kraken_autobuy.sql`.
+2. **SQL de estrategia**: ejecuta `supabase/functions/migrations/kraken_crypto_tiers.sql` en Supabase > SQL Editor.
+3. **Clave API nueva** en Kraken (Settings > API) con solo: Query Funds, Query Open Orders & Trades, Create & Modify Orders. Sin retiros. No reutilices la clave de solo lectura.
+4. **Secrets** de Supabase: `KRAKEN_TRADE_KEY`, `KRAKEN_TRADE_SECRET`, `AUTOBUY_CRON_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+5. **Desplegar**: `supabase functions deploy kraken-autobuy --no-verify-jwt` (la función se autentica sola: cabecera `x-cron-secret` o JWT del propietario).
+6. **Programar** (SQL; sustituye el secreto):
 ```sql
 select cron.schedule('kraken-autobuy', '5 * * * *', $$
   select net.http_post(
@@ -54,5 +64,5 @@ select cron.schedule('kraken-autobuy', '5 * * * *', $$
     headers := jsonb_build_object('Content-Type','application/json','x-cron-secret','TU_AUTOBUY_CRON_SECRET'),
     body := '{}'::jsonb) $$);
 ```
-6. **Comprobar sin operar**: llamar a la función con cuerpo `{"ping": true}` envía un aviso a Telegram con el saldo, rellena la caché de máximos y no opera.
-7. Activar desde el panel.
+7. **Comprobar sin operar**: llamar a la función con cuerpo `{"ping": true}` envía un aviso a Telegram con el saldo, rellena la caché de máximos y no opera.
+8. Activar desde el panel solo después de revisar límites, saldo y resultados de pruebas.
