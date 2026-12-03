@@ -18,3 +18,12 @@ IMPORTANTE
 - La función kraken-portfolio desplegada ya devuelve campos USD para xStocks.
 - El complemento solo muestra la respuesta existente. No compra, vende ni modifica saldos.
 - Si no aparecen acciones, comprueba primero que Kraken devuelve esos activos en Balance y que el endpoint tiene precios USD disponibles.
+
+
+COMPRAS MANUALES DE KRAKEN Y VENTA +15 %
+1. Ejecuta en Supabase SQL Editor el archivo supabase/functions/migrations/kraken_manual_buys.sql.
+2. Despliega de nuevo la Edge Function kraken-autobuy (supabase/functions/kraken-autobuy/index.ts).
+3. La API key usada por KRAKEN_TRADE_KEY debe tener permiso Query Funds para consultar TradesHistory, además de los permisos de trading que ya utilice el bot.
+4. El cron importa compras manuales en pares cripto EUR, las muestra como Manual y las añade a la vigilancia.
+5. El objetivo configurado es +15 % neto aproximado, descontando una comisión estimada del 0,4 % en la venta.
+NOTA: el ZIP contiene el código y la migración; no despliega cambios en Render ni Supabase por sí solo.

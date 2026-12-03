@@ -163,7 +163,7 @@ async function loadAutobuy() {
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
     abSellPct = Number(cfg.sell_pct) || 0;
-    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip20", "dip25", "dip30"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
+    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip10", "dip20", "dip25", "dip30", "manual"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
     if (!lotsErr) { botLots = lots || []; renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
@@ -172,7 +172,7 @@ async function loadAutobuy() {
     st.textContent = `Vigila criptomonedas EUR líquidas · Presupuesto por ciclo ${money(cfg.dip_eur)}: compras al −20/−25/−30% del máximo 30d (40/30/30) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
-    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "manual" ? "Compra manual" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
@@ -191,7 +191,7 @@ async function toggleAutobuy() {
 // ---------- Ganancias y pérdidas de la compra automática ----------
 const FEE = 0.004; // comisión estimada por operación (aprox.)
 let krakenPrices = {};   // activo -> precio en EUR (de kraken-portfolio)
-let botLots = null;      // compras del bot (kraken_autobuy_log)
+let botLots = null;      // compras del bot y manuales (kraken_autobuy_log)
 let abSellPct = 25;
 const signed = (v) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
 const cls = (v) => (v >= 0 ? "up" : "down");
@@ -205,7 +205,7 @@ function renderPnl() {
     const pairCost = openPairLots.reduce((s, x) => s + Number(x.eur || 0), 0);
     const pairVol = openPairLots.reduce((s, x) => s + Number(x.volume || 0), 0);
     const avgEntry = pairVol > 0 ? pairCost / pairVol : Number(l.price);
-    const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100);
+    const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100) / (1 - FEE);
     const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
     let state, value = "—", res = null;
     if (l.sold) {
@@ -220,11 +220,11 @@ function renderPnl() {
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
-    return `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
+    return `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>
       <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td></tr>`;
   });
-  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="7" class="muted">Todavía no hay compras del bot.</td></tr>';
+  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="8" class="muted">Todavía no hay compras registradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
   $("pnlGainSub").textContent = `${nSold} venta${nSold === 1 ? "" : "s"} cerrada${nSold === 1 ? "" : "s"}`;
   const lo = $("pnlLoss"); lo.textContent = money(loss); lo.className = loss > 0 ? "down" : "up";
