@@ -9,7 +9,7 @@ create table if not exists public.kraken_autobuy_config (
   dip_eur numeric not null default 4,              -- importe de cada compra en caída
   dip_pct numeric not null default 20,             -- caída desde el máximo de 30 días
   dip_cooldown_days int not null default 7,
-  sell_pct numeric not null default 25,            -- vende un lote al subir este % sobre su precio de compra (0 = no vende)
+  sell_pct numeric not null default 15,            -- vende un lote al subir este % sobre su precio de compra (0 = no vende)
   min_volume_eur numeric not null default 2000,    -- volumen mínimo en 24 h (0 = sin filtro)
   max_order_eur numeric not null default 10,
   max_day_eur numeric not null default 20,
