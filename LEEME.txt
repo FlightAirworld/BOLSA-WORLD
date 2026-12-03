@@ -1,15 +1,20 @@
-BOLSA-WORLD — panel solo de criptomonedas
+BOLSA-WORLD — panel Kraken USD/xStocks (solo lectura)
 
-Esta versión elimina del panel la sección Kraken USD / USDG / xStocks (acciones tokenizadas).
-El panel principal conserva Kraken Spot en EUR y la información de compras automáticas de criptomonedas.
+CONTENIDO
+- kraken-usd-panel.js: añade una sección separada para el saldo USD y las posiciones xStocks.
 
-Cambios:
-- Eliminado el cargador kraken-usd-panel.js de index.html.
-- Eliminado el archivo kraken-usd-panel.js.
-- No se han modificado las funciones de compra/venta de criptomonedas ni la configuración de Supabase.
-- No se han eliminado saldos ni operaciones de la cuenta Kraken; únicamente se retira su visualización USD/xStocks del panel.
+INSTALACIÓN
+1. Sube kraken-usd-panel.js a la misma carpeta donde están index.html y app.js.
+2. Abre index.html en GitHub.
+3. Busca al final esta línea:
+   <script src="app.js?v=8"></script>
+4. Justo DEBAJO añade:
+   <script src="kraken-usd-panel.js?v=1"></script>
+5. Guarda index.html y espera a que Render publique los cambios.
+6. Recarga la web borrando la caché del navegador si no aparece el panel.
 
-Publicación:
-1. Sustituye index.html en la raíz del repositorio por el incluido en este ZIP.
-2. Elimina kraken-usd-panel.js del repositorio si todavía existe.
-3. No hace falta subir ni modificar carpetas de Supabase para este cambio.
+IMPORTANTE
+- No reemplaces app.js ni la función de Supabase.
+- La función kraken-portfolio desplegada ya devuelve campos USD para xStocks.
+- El complemento solo muestra la respuesta existente. No compra, vende ni modifica saldos.
+- Si no aparecen acciones, comprueba primero que Kraken devuelve esos activos en Balance y que el endpoint tiene precios USD disponibles.
