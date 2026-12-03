@@ -2,11 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#090d18"><title>BOLSA WORLD · Inversiones</title>
+<meta name="theme-color" content="#090d18"><title>BOLSA WORLD · Criptomonedas</title>
 <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE INVERSIONES</small></span></a><div class="top-actions"><span id="connection" class="pill">Acceso privado</span><button id="signOut" class="secondary-button" hidden>Cerrar sesión</button></div></header>
+<header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE CRIPTOMONEDAS</small></span></a><div class="top-actions"><span id="connection" class="pill">Acceso privado</span><button id="signOut" class="secondary-button" hidden>Cerrar sesión</button></div></header>
 <section id="authGate" class="auth-gate">
   <form id="loginForm" class="login-card">
     <p class="eyebrow">ACCESO PRIVADO</p>
@@ -56,18 +56,13 @@
 <p id="abStatus" class="muted telegram-help">Compra cuando baja y vende solo lo que ha comprado al subir. Con topes de gasto.</p>
 <button id="abToggle" class="primary-button" type="button" hidden>Pausar</button>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>REGLA</th><th>EUR</th><th>ESTADO</th></tr></thead><tbody id="abRows"><tr><td colspan="5" class="muted">Cargando…</td></tr></tbody></table></div></section>
-<section class="telegram-section" id="telegram"><div class="section-head"><div><p class="eyebrow">SEGUIMIENTO · TELEGRAM</p><h2>Registros de Telegram</h2></div><span class="pill">Se conserva</span></div>
-<p class="muted telegram-help">Se mantienen tus registros introducidos mediante los comandos <code>/compre</code> y <code>/vendi</code>. Esta sección es independiente de las conexiones de trading y no ejecuta órdenes.</p>
-<div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO COMPRA</th><th>PRECIO ACTUAL</th><th>RESULTADO</th><th>ESTADO</th><th>FECHA</th></tr></thead><tbody id="telegramRows"><tr><td colspan="7" class="muted">Cargando registros de Telegram…</td></tr></tbody></table></div>
-<p id="telegramStatus" class="tiny muted">Consultando los registros guardados.</p></section>
 <section class="section-head"><div><p class="eyebrow">SEGURIDAD</p><h2>Estado de la plataforma</h2></div></section>
 <section class="security-list">
 <div><span class="dot good-dot"></span><span><b>Kraken</b><small>La compra automática envía órdenes de compra (en caídas) y de venta (solo de lo que compró), con topes de gasto, y se puede pausar desde el panel.</small></span></div>
 <div><span class="dot good-dot"></span><span><b>Sin simulaciones de inversión</b><small>Se han retirado del nuevo panel los saldos virtuales y las operaciones ficticias.</small></span></div>
 </section>
-<footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
+<footer><span>🌎 BOLSA WORLD</span><span>Kraken · Criptomonedas</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="app.js?v=8"></script>
-  <script src="kraken-usd-panel.js?v=1"></script>
 </body></html>

@@ -164,7 +164,7 @@ async function loadAutobuy() {
     abEnabled = !!cfg.enabled;
     abSellPct = Number(cfg.sell_pct) || 0;
     const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip20", "dip25", "dip30"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
-    if (!lotsErr) { botLots = lots || []; renderPnl(); }
+    if (!lotsErr) { botLots = (lots || []).filter(l => String(l.pair || "").endsWith("EUR")); renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
@@ -172,7 +172,8 @@ async function loadAutobuy() {
     st.textContent = `Vigila criptomonedas EUR líquidas · Presupuesto por ciclo ${money(cfg.dip_eur)}: compras al −20/−25/−30% del máximo 30d (40/30/30) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
-    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+    const cryptoLog = (log || []).filter(l => String(l.pair || "").endsWith("EUR"));
+    rows.innerHTML = cryptoLog.length ? cryptoLog.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
@@ -325,7 +326,6 @@ async function validateAndOpen(session) {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
   }
   await Promise.all([
-    loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
     loadAutobuy(),
     loadEquity()
