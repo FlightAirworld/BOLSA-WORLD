@@ -163,7 +163,7 @@ async function loadAutobuy() {
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
     abSellPct = Number(cfg.sell_pct) || 0;
-    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip10", "dip20", "dip25", "dip30"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
+    const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip20", "dip25", "dip30"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
     if (!lotsErr) { botLots = lots || []; renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
@@ -234,47 +234,6 @@ function renderPnl() {
   const total = gain - loss + openPnl, t = $("pnlTotal"); t.textContent = signed(total); t.className = cls(total);
   $("pnlTotalSub").textContent = `Realizado ${signed(gain - loss)} · latente ${signed(openPnl)}`;
   const pill = $("pnlPill"); pill.textContent = noPrice ? "Faltan precios" : "Actualizado"; pill.className = noPrice ? "pill pending" : "pill";
-  renderNearTarget();
-}
-
-function renderNearTarget() {
-  const body = $("nearTargetRows");
-  const hint = $("nearTargetHint");
-  if (!body) return;
-  const targetPct = Number(abSellPct) > 0 ? Number(abSellPct) : 15;
-  const nearFrom = Math.max(0, targetPct - 5);
-  const items = (botLots || []).filter(l => !l.sold && l.status === "ok" &&
-    ["dca", "dip", "dip10", "dip20", "dip25", "dip30"].includes(l.rule) &&
-    String(l.pair || "").endsWith("EUR")).map(l => {
-      const entry = Number(l.price);
-      const asset = String(l.pair).replace(/EUR$/, "");
-      const current = Number(krakenPrices[asset]);
-      if (!(entry > 0) || !(current > 0)) return null;
-      const gainPct = (current / entry - 1) * 100;
-      return { l, entry, current, gainPct, targetPrice: entry * (1 + targetPct / 100) };
-    }).filter(x => x && x.gainPct >= nearFrom)
-      .sort((a, b) => b.gainPct - a.gainPct);
-  if (!items.length) {
-    body.innerHTML = '<tr><td colspan="6" class="muted">Todavía no hay compras que estén a menos de 5 puntos del objetivo de venta.</td></tr>';
-    if (hint) hint.textContent = `Se muestran compras desde el +${number(nearFrom, 1)}% hasta el objetivo del +${number(targetPct, 1)}%. Se actualiza con la cotización de Kraken.`;
-    return;
-  }
-  body.innerHTML = items.map(x => {
-    const ready = x.gainPct >= targetPct;
-    const progress = Math.min(100, Math.max(0, x.gainPct / targetPct * 100));
-    const status = ready
-      ? '<span class="pill target-ready">Objetivo alcanzado</span>'
-      : `<span class="pill pending">Faltan ${number(targetPct - x.gainPct, 2)} puntos</span>`;
-    return `<tr>
-      <td class="asset">${esc(x.l.pair)}</td>
-      <td>${money(x.entry)}</td>
-      <td>${money(x.current)}</td>
-      <td class="up">+${number(x.gainPct, 2)}%</td>
-      <td>${money(x.targetPrice)}</td>
-      <td>${status}<div class="target-progress"><span style="width:${progress}%"></span></div></td>
-    </tr>`;
-  }).join("");
-  if (hint) hint.textContent = `Objetivo de venta configurado: +${number(targetPct, 1)}% por compra. El listado es informativo; la venta automática la ejecuta el bot en su siguiente ciclo.`;
 }
 
 // ---------- Gráfica en tiempo real del valor de la cartera ----------

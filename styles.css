@@ -49,10 +49,3 @@ td.asset small{font-weight:400}
 .range-btns button.active{background:var(--gold);color:#17130a;border-color:var(--gold)}
 .chart-section .section-head{flex-wrap:wrap}
 @media(max-width:700px){.chart-box{height:260px;padding:8px}}
-
-
-/* Indicador de compras próximas al objetivo de venta */
-.target-progress{height:5px;background:#253249;border-radius:8px;overflow:hidden;margin-top:7px;min-width:100px}
-.target-progress span{display:block;height:100%;background:var(--gold);border-radius:8px}
-.pill.target-ready{border-color:var(--green);color:var(--green);background:#123126}
-.near-target-section{margin-top:30px}
