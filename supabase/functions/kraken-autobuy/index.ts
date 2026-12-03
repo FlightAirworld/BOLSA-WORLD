@@ -218,10 +218,23 @@ Deno.serve(async (req: Request) => {
     const knownBotOrders = new Set((Array.isArray(knownBotOrdersRaw) ? knownBotOrdersRaw : []).map((x: any) => String(x.txid ?? "").split(",")[0]).filter(Boolean));
     let importedManual = 0;
     try {
-      for (let ofs = 0; ofs < 1000; ofs += 50) {
-        const history: any = await krakenPrivate("/0/private/TradesHistory", key, secret, { ofs: String(ofs) });
-        const trades = history?.trades ?? {};
-        const entries = Object.entries<any>(trades);
+      // Solo se importa lo que SIGUE en la cuenta: las compras manuales se asignan, de la más reciente a la más antigua,
+      // al saldo de la moneda que aún no pertenece a ningún lote. Así no aparecen compras viejas ya vendidas.
+      const openRaw = await (await rest("kraken_autobuy_log?status=eq.ok&sold=eq.false&rule=in.(dca,dip,dip10,dip20,dip25,dip30,manual)&volume=not.is.null&select=pair,volume&limit=5000")).json();
+      const openVol = new Map<string, number>();
+      for (const l of Array.isArray(openRaw) ? openRaw : []) openVol.set(l.pair, (openVol.get(l.pair) ?? 0) + Number(l.volume));
+      const knownExtRaw = await (await rest("kraken_autobuy_log?external_trade_id=not.is.null&select=external_trade_id&limit=5000")).json();
+      const knownExt = new Set((Array.isArray(knownExtRaw) ? knownExtRaw : []).map((x: any) => String(x.external_trade_id)));
+      const lastManualRaw = await (await rest("kraken_autobuy_log?rule=eq.manual&select=created_at&order=created_at.desc&limit=1")).json();
+      const lastTs = Array.isArray(lastManualRaw) && lastManualRaw[0]?.created_at ? Math.floor(Date.parse(lastManualRaw[0].created_at) / 1000) - 1 : 0;
+      const free = new Map<string, number>(); // saldo libre (sin lote) por par
+      // TradesHistory cuesta 2 puntos de la cuota de Kraken: máximo 4 páginas por ejecución y pausa entre ellas.
+      for (let ofs = 0; ofs < 200; ofs += 50) {
+        if (ofs > 0) await sleep(2500);
+        const params: Record<string, string> = { ofs: String(ofs) };
+        if (lastTs > 0) params.start = String(lastTs);
+        const history: any = await krakenPrivate("/0/private/TradesHistory", key, secret, params);
+        const entries = Object.entries<any>(history?.trades ?? {}).sort((x, y) => Number(y[1].time) - Number(x[1].time));
         for (const [tradeId, tr] of entries) {
           if (String(tr.type).toLowerCase() !== "buy") continue;
           const rawPair = String(tr.pair ?? "");
@@ -230,21 +243,27 @@ Deno.serve(async (req: Request) => {
           const pair = String(pairMeta.altname ?? rawPair);
           const orderId = String(tr.ordertxid ?? "");
           if (orderId && knownBotOrders.has(orderId)) continue; // las compras del bot ya están registradas
+          if (knownExt.has(tradeId)) continue;                  // ya importada
           const volume = Number(tr.vol), price = Number(tr.price), cost = Number(tr.cost), fee = Number(tr.fee ?? 0);
           if (!(volume > 0 && price > 0 && cost > 0)) continue;
+          if (!free.has(pair)) free.set(pair, Math.max(0, Number(bal0[pairMeta.base] ?? 0) - (openVol.get(pair) ?? 0)));
+          const room = free.get(pair)!;
+          if (!(room > 1e-8)) continue; // ya no queda saldo de esta moneda sin asignar: esa compra se vendió o se movió
+          const take = Math.min(volume, room), ratio = take / volume;
+          free.set(pair, room - take);
           const createdAt = new Date(Number(tr.time) * 1000).toISOString();
           const inserted = await rest("kraken_autobuy_log", {
             method: "POST",
             headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-            body: JSON.stringify({ created_at: createdAt, pair, rule: "manual", eur: cost + fee, price, volume, status: "ok", txid: orderId || null, external_trade_id: tradeId, note: "Compra manual importada de Kraken" }),
+            body: JSON.stringify({ created_at: createdAt, pair, rule: "manual", eur: (cost + fee) * ratio, price, volume: take, status: "ok", txid: orderId || null, external_trade_id: tradeId, note: "Compra manual importada de Kraken" }),
           });
-          if (inserted.ok) importedManual++;
+          if (inserted.ok) { importedManual++; knownExt.add(tradeId); }
         }
-        if (entries.length < 50 || Number(history?.count ?? 0) <= ofs + entries.length) break;
+        if (entries.length < 50) break;
       }
     } catch (e) {
-      // Si la API key no tiene permiso Query Funds, no bloqueamos las compras del bot;
-      // se devuelve el error de importación para que sea visible en el resultado del cron.
+      // Si la API key no tiene permiso Query Funds (o Kraken limita la cuota), no bloqueamos las compras del bot;
+      // el error queda visible en el resultado del cron.
       actions.push({ rule: "manual_import", warning: String((e as Error).message || e) });
     }
 
