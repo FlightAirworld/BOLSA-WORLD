@@ -32,3 +32,9 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 
 .text-button{display:block;margin:12px auto 0;padding:8px 10px;border:0;background:transparent;color:var(--gold);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
 .text-button:disabled{opacity:.6;cursor:wait}
+
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.summary-card{border:1px solid var(--line,#1f2a44);border-radius:16px;padding:16px;background:rgba(255,255,255,.03)}
+.summary-card small{display:block;letter-spacing:.12em;opacity:.7;font-size:.7rem;margin-bottom:6px}
+.summary-card b{font-size:1.5rem}
+.account-card .primary-button{margin:8px 8px 8px 0;width:auto;padding:10px 16px}

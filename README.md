@@ -6,8 +6,8 @@ Panel personal para Kraken y Trade Republic, conservando el seguimiento de anota
 - Elimina las pestañas de práctica, estrategia y órdenes simuladas.
 - Conserva la lectura de posiciones anotadas desde Telegram (`/compre` y `/vendi`) mediante la función existente `bot-positions`.
 - Telegram se presenta como registro/seguimiento y no ejecuta órdenes.
-- Kraken: conexión segura de backend pendiente de validar; no poner secretos en el navegador.
-- Trade Republic: importación CSV pendiente; no se usan integraciones no oficiales.
+- Kraken: lectura de saldos con la Edge Function `kraken-portfolio` (solo `/Balance`, JWT + UID propietario). Claves en Secrets de Supabase: `KRAKEN_API_KEY` y `KRAKEN_API_SECRET` (clave API solo con permiso «Query Funds»).
+- Trade Republic: importación CSV a la tabla `tr_transactions` (RLS solo propietario). No se usan integraciones no oficiales.
 - No se borran tablas, datos ni funciones de Telegram en Supabase.
 - No se habilitan órdenes reales hasta implementar autenticación privada, controles de riesgo y pruebas.
 
