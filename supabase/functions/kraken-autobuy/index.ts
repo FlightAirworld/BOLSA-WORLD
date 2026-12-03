@@ -17,7 +17,7 @@ const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const KRAKEN = "https://api.kraken.com";
 const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 300;
 const REFRESH_PER_RUN = 35, REFRESH_PER_PING = 70; // pares cuyo máximo de 30 días se actualiza por ejecución (1 llamada/seg a Kraken)
-const HARD_MAX_ORDER_USD = 10, HARD_MAX_DAY_USD = 15, HARD_MAX_MONTH_USD = 20; // topes duros de las acciones (USD)
+const HARD_MAX_ORDER_USD = 5, HARD_MAX_DAY_USD = 15, HARD_MAX_MONTH_USD = 20; // topes duros de las acciones (USD)
 const REFRESH_STOCK_PER_RUN = 15, REFRESH_STOCK_PER_PING = 25;
 const MAX_SPREAD_STOCK = 0.02; // las acciones exigen un diferencial más estrecho (2 %)
 const isUsd = (pair: string) => pair.endsWith("USD"); // los pares cripto acaban en EUR, las acciones en USD
