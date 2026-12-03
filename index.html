@@ -56,6 +56,11 @@
 <p id="abStatus" class="muted telegram-help">Compra cuando baja y vende solo lo que ha comprado al subir. Con topes de gasto.</p>
 <button id="abToggle" class="primary-button" type="button" hidden>Pausar</button>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>REGLA</th><th>EUR</th><th>ESTADO</th></tr></thead><tbody id="abRows"><tr><td colspan="5" class="muted">Cargando…</td></tr></tbody></table></div></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Resumen de las últimas 24 h</h2></div><span id="sumPill" class="pill pending">Cargando…</span></div>
+<div id="sumCards" class="summary-grid"></div>
+<div class="table-wrap"><table><thead><tr><th>MOTIVO DE DESCARTE</th><th>VECES</th></tr></thead><tbody id="sumReasons"><tr><td colspan="2" class="muted">Cargando…</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>EJECUCIÓN</th><th>ESTADO</th><th>EN CAÍDA</th><th>COMPRAS</th><th>VENTAS</th><th>DESCARTADAS</th></tr></thead><tbody id="sumRuns"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Informe de cada ejecución horaria del bot (minuto 5 de cada hora). Telegram envía este mismo resumen cada día a las 22:00.</p></section>
 <section class="telegram-section" id="telegram"><div class="section-head"><div><p class="eyebrow">SEGUIMIENTO · TELEGRAM</p><h2>Registros de Telegram</h2></div><span class="pill">Se conserva</span></div>
 <p class="muted telegram-help">Se mantienen tus registros introducidos mediante los comandos <code>/compre</code> y <code>/vendi</code>. Esta sección es independiente de las conexiones de trading y no ejecuta órdenes.</p>
 <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO COMPRA</th><th>PRECIO ACTUAL</th><th>RESULTADO</th><th>ESTADO</th><th>FECHA</th></tr></thead><tbody id="telegramRows"><tr><td colspan="7" class="muted">Cargando registros de Telegram…</td></tr></tbody></table></div>
@@ -68,6 +73,6 @@
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
   <script src="kraken-usd-panel.js?v=1"></script>
 </body></html>

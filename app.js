@@ -155,6 +155,7 @@ async function loadKraken(accessToken, silent = false) {
 
 // ---------- Kraken · compra automática (estado y pausa) ----------
 let abEnabled = false;
+const ruleLabel = (r) => r === "dca" ? "Periódica" : r === "sell" ? "Venta" : r === "manual" ? "Compra manual" : r === "info" ? "Info" : r === "dip10" ? "Caída −10%" : r === "dip20" ? "Caída −20%" : r === "dip25" ? "Caída −25%" : r === "dip30" ? "Caída −30%" : "Caída";
 async function loadAutobuy() {
   const pill = $("abPill"), rows = $("abRows"), btn = $("abToggle"), st = $("abStatus");
   try {
@@ -169,10 +170,11 @@ async function loadAutobuy() {
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
-    st.textContent = `Vigila criptomonedas EUR líquidas · Presupuesto por ciclo ${money(cfg.dip_eur)}: compras al −20/−25/−30% del máximo 30d (40/30/30) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    const d = Number(cfg.dip_eur) || 0;
+    st.textContent = `Vigila criptomonedas EUR líquidas cada hora · Presupuesto por moneda y ciclo ${money(d)}: compras al −10/−20/−30% del máximo de 30 días (${money(d * 0.4)} / ${money(d * 0.3)} / ${money(d * 0.3)}) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
-    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${l.rule === "dca" ? "Periódica" : l.rule === "sell" ? "Venta" : l.rule === "manual" ? "Compra manual" : l.rule === "info" ? "Info" : l.rule === "dip20" ? "Caída −20%" : l.rule === "dip25" ? "Caída −25%" : l.rule === "dip30" ? "Caída −30%" : "Caída"}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
+    rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${ruleLabel(l.rule)}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">Todavía no hay órdenes.</td></tr>';
   } catch (e) {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
@@ -186,6 +188,48 @@ async function toggleAutobuy() {
     await loadAutobuy();
   } catch (e) { $("abStatus").textContent = `No se pudo cambiar: ${e.message || "error"}.`; }
   finally { btn.disabled = false; }
+}
+
+// ---------- Resumen de las últimas 24 h (informes de cada ejecución del bot) ----------
+async function loadDailySummary() {
+  const pill = $("sumPill"), box = $("sumCards"), reasons = $("sumReasons"), runsEl = $("sumRuns");
+  if (!pill) return;
+  try {
+    const since = new Date(Date.now() - 86400e3).toISOString();
+    const [r1, r2] = await Promise.all([
+      sb.from("kraken_autobuy_runs").select("run_at,ok,liquid,in_dip,bought,sold,errors,skipped,dip_pairs,error").gte("run_at", since).order("run_at", { ascending: false }),
+      sb.from("kraken_autobuy_log").select("pair,rule,eur,status,created_at").gte("created_at", since)
+    ]);
+    if (r1.error) throw r1.error;
+    if (r2.error) throw r2.error;
+    const R = r1.data || [], L = r2.data || [];
+    const buys = L.filter(l => l.status === "ok" && ["dca", "dip", "dip10", "dip20", "dip30"].includes(l.rule));
+    const sells = L.filter(l => l.status === "ok" && l.rule === "sell");
+    const errs = L.filter(l => l.status === "error");
+    const sum = (a) => a.reduce((s, l) => s + (Number(l.eur) || 0), 0);
+    const dip = new Set(); R.forEach(r => (Array.isArray(r.dip_pairs) ? r.dip_pairs : []).forEach(p => dip.add(p)));
+    const skipped = {}; R.forEach(r => Object.entries(r.skipped || {}).forEach(([k, v]) => { skipped[k] = (skipped[k] || 0) + Number(v); }));
+    const liquid = R.length ? Math.max(...R.map(r => Number(r.liquid) || 0)) : 0;
+    const failed = R.filter(r => !r.ok).length;
+    const totalSkip = Object.values(skipped).reduce((s, v) => s + v, 0);
+    const dipTxt = dip.size ? [...dip].slice(0, 6).join(", ") + (dip.size > 6 ? "…" : "") : "Ninguna";
+    box.innerHTML = [
+      ["EJECUCIONES", R.length, failed ? `${failed} con error` : `${liquid} monedas vigiladas`],
+      ["CON CAÍDA PARA COMPRAR", dip.size, dipTxt],
+      ["COMPRAS", buys.length, money(sum(buys))],
+      ["VENTAS", sells.length, money(sum(sells))],
+      ["DESCARTADAS", totalSkip, errs.length ? `${errs.length} error${errs.length === 1 ? "" : "es"}` : "Sin errores"]
+    ].map(([t, v, s]) => `<div class="summary-card"><small>${t}</small><b>${esc(v)}</b><span class="tiny muted">${esc(s)}</span></div>`).join("");
+    const sk = Object.entries(skipped).sort((a, b) => b[1] - a[1]);
+    reasons.innerHTML = sk.length ? sk.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")
+      : '<tr><td colspan="2" class="muted">Nada descartado en las últimas 24 h.</td></tr>';
+    runsEl.innerHTML = R.length ? R.slice(0, 24).map(r => `<tr><td>${esc(new Date(r.run_at).toLocaleString("es-ES"))}</td><td>${r.ok ? "Bien" : `Error${r.error ? ": " + esc(String(r.error).slice(0, 60)) : ""}`}</td><td>${r.in_dip || 0}</td><td>${r.bought || 0}</td><td>${r.sold || 0}</td><td>${Object.values(r.skipped || {}).reduce((s, v) => s + Number(v), 0)}</td></tr>`).join("")
+      : '<tr><td colspan="6" class="muted">Todavía no hay informes. El primero llega con la próxima ejecución (minuto 5 de cada hora).</td></tr>';
+    pill.textContent = R.length ? "Actualizado" : "Esperando datos"; pill.className = R.length ? "pill" : "pill pending";
+  } catch (e) {
+    pill.textContent = "No disponible"; pill.className = "pill pending";
+    box.innerHTML = `<p class="muted">${esc(e.message || "error")}</p>`;
+  }
 }
 
 // ---------- Ganancias y pérdidas de la compra automática ----------
@@ -328,6 +372,7 @@ async function validateAndOpen(session) {
     loadTelegramRecords(session.access_token),
     loadKraken(session.access_token),
     loadAutobuy(),
+    loadDailySummary(),
     loadEquity()
   ]);
   subscribeEquity();
