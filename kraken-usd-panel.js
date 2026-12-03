@@ -19,7 +19,10 @@
     maximumFractionDigits: 8
   }).format(Number(v) || 0);
 
-  const assetCode = (x) => String(x?.asset ?? "").trim().toUpperCase();
+  // Kraken identifica las xStocks con una "x" minúscula final (p. ej. AAPLx).
+  // Mantener la capitalización evita confundir AVAX con una acción tokenizada.
+  const assetCode = (x) => String(x?.asset ?? "").trim();
+  const isXStock = (x) => /^[A-Z0-9]{1,10}x$/.test(assetCode(x));
 
   function panelMarkup() {
     const original = document.querySelector("#krakenRows")?.closest(".table-wrap");
@@ -55,10 +58,10 @@
 
     const all = data.balances;
     // Solo el activo cuyo código es exactamente USD cuenta como efectivo USD.
-    const usdCash = all.find(x => assetCode(x) === "USD");
+    const usdCash = all.find(x => assetCode(x).toUpperCase() === "USD");
     // USDG es un activo independiente: se muestra como unidades, no como efectivo USD.
-    const usdg = all.find(x => assetCode(x) === "USDG");
-    const stocks = all.filter(x => /^[A-Z0-9]{1,10}X$/.test(assetCode(x)));
+    const usdg = all.find(x => assetCode(x).toUpperCase() === "USDG");
+    const stocks = all.filter(isXStock);
 
     const stockValue = stocks.reduce((sum, x) => {
       const amount = Number(x.amount);
