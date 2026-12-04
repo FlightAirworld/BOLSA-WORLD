@@ -225,7 +225,7 @@
     const inp = document.createElement("input");
     inp.type = "number"; inp.inputMode = "decimal"; inp.min = String(MIN_BUY); inp.max = String(MAX_BUY); inp.step = "1"; inp.value = "10";
     modal(`Comprar ${it.name}`, [
-      para(`Compra a precio de mercado en ${it.pair}. Precio orientativo: ${fmtPrice(it.last)}.`),
+      para(`Compra a precio de mercado en ${it.pair}. ${it.last > 0 ? `Precio orientativo: ${fmtPrice(it.last)}.` : ""}`),
       para(`Importe en euros (mín. ${MIN_BUY} €, máx. ${MAX_BUY} € por orden):`), inp
     ], "Confirmar compra", "buy", async () => {
       const eur = Number(inp.value);
@@ -248,6 +248,9 @@
       return `Orden de venta enviada: todo tu saldo de ${it.name}.`;
     });
   }
+
+  // Permite usar COMPRA / VENDE desde la tabla «Resultado por compra» (siempre con confirmación).
+  window.clTrade = { buy: buyFlow, sell: sellFlow };
 
   // Oculta las compras ya vendidas en «Resultado por compra». Los totales de ganancias y pérdidas no cambian.
   const pnlBody = document.getElementById("pnlRows");

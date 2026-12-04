@@ -49,3 +49,10 @@ td.asset small{font-weight:400}
 .range-btns button.active{background:var(--gold);color:#17130a;border-color:var(--gold)}
 .chart-section .section-head{flex-wrap:wrap}
 @media(max-width:700px){.chart-box{height:260px;padding:8px}}
+
+.row-act{white-space:nowrap}
+.row-act button{padding:7px 11px;margin-right:6px;border-radius:8px;border:1px solid transparent;font:inherit;font-size:12px;font-weight:750;letter-spacing:.04em;cursor:pointer}
+.row-act button:last-child{margin-right:0}
+.ra-buy{background:#12331f;color:#3ddc97;border-color:#1f6b43!important}
+.ra-sell{background:#3a1519;color:#ff6b6b;border-color:#7a2a31!important}
+.row-act button:disabled{opacity:.35;cursor:not-allowed}

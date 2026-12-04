@@ -266,9 +266,10 @@ function renderPnl() {
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
     return `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>
-      <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td></tr>`;
+      <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
+      <td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}"${l.sold ? " disabled" : ""}>VENDE</button></td></tr>`;
   });
-  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="8" class="muted">Todavía no hay compras registradas.</td></tr>';
+  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="9" class="muted">Todavía no hay compras registradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
   $("pnlGainSub").textContent = `${nSold} venta${nSold === 1 ? "" : "s"} cerrada${nSold === 1 ? "" : "s"}`;
   const lo = $("pnlLoss"); lo.textContent = money(loss); lo.className = loss > 0 ? "down" : "up";
@@ -279,6 +280,15 @@ function renderPnl() {
   $("pnlTotalSub").textContent = `Realizado ${signed(gain - loss)} · latente ${signed(openPnl)}`;
   const pill = $("pnlPill"); pill.textContent = noPrice ? "Faltan precios" : "Actualizado"; pill.className = noPrice ? "pill pending" : "pill";
 }
+
+// Botones COMPRA / VENDE de cada fila (usan el mismo flujo con confirmación que «Criptomonedas más activas»).
+$("pnlRows").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn || btn.disabled) return;
+  const pair = btn.dataset.pair, base = String(pair).replace(/EUR$/, "");
+  if (!window.clTrade) return;
+  window.clTrade[btn.dataset.act]({ pair, base, name: base, last: Number(krakenPrices[base]) || 0 });
+});
 
 // ---------- Gráfica en tiempo real del valor de la cartera ----------
 const RANGE_MS = { "1h": 3600e3, "24h": 86400e3, "7d": 7 * 86400e3, "todo": Infinity };
