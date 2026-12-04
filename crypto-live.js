@@ -249,6 +249,14 @@
     });
   }
 
+  // Oculta las compras ya vendidas en «Resultado por compra». Los totales de ganancias y pérdidas no cambian.
+  const pnlBody = document.getElementById("pnlRows");
+  if (pnlBody) {
+    const hideSold = () => pnlBody.querySelectorAll("tr").forEach((tr) => { tr.style.display = /\bVendida\b/.test(tr.textContent) ? "none" : ""; });
+    new MutationObserver(hideSold).observe(pnlBody, { childList: true });
+    hideSold();
+  }
+
   // ---------- Arranque / parada según la sesión ----------
   function start() {
     if (running) return;
