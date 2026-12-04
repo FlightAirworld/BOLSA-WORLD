@@ -242,7 +242,7 @@ const cls = (v) => (v >= 0 ? "up" : "down");
 function renderPnl() {
   if (!botLots) return;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
-  const rows = botLots.map(l => {
+  const rowItems = botLots.map(l => {
     const cost = Number(l.eur), vol = Number(l.volume);
     const when = new Date(l.created_at).toLocaleString("es-ES");
     const openPairLots = botLots.filter(x => x.pair === l.pair && !x.sold);
@@ -264,11 +264,14 @@ function renderPnl() {
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
-    return `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
+    return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>
       <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
-      <td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}"${l.sold ? " disabled" : ""}>VENDE</button></td></tr>`;
+      <td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}"${l.sold ? " disabled" : ""}>VENDE</button></td></tr>` };
   });
+  // Mayor ganancia arriba y mayores pérdidas abajo; sin precio ("—") al principio. Se reordena solo en cada actualización.
+  rowItems.sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
+  const rows = rowItems.map(r => r.html);
   $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="9" class="muted">Todavía no hay compras registradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
   $("pnlGainSub").textContent = `${nSold} venta${nSold === 1 ? "" : "s"} cerrada${nSold === 1 ? "" : "s"}`;
