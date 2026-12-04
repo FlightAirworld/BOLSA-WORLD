@@ -1,10 +1,12 @@
-// Edge Function: kraken-autobuy — compras escalonadas −10/−20/−30% y ventas automáticas en Kraken.
-// - Universo: monedas con par XXXEUR online en Kraken (sin stablecoins ni divisas).
-// - No opera acciones ni ETF tokenizados (xStocks).
-// - Compra cuando el precio cae dip_pct % (20) desde su máximo de 30 días.
+// Edge Function: kraken-autobuy — compra única por moneda al −20 % y ventas automáticas en Kraken.
+// - Universo: monedas con par XXXEUR online en Kraken (sin stablecoins, divisas ni las monedas excluidas).
+// - Solo compra monedas con volumen diario >= min_volume_eur, empezando por las de mayor volumen.
+// - Compra UNA sola vez por moneda (cada 30 días) cuando el precio cae un 20 % desde su máximo de 30 días.
 // - Vigila lotes del bot y compras manuales importadas de Kraken; aplica el mismo sell_pct % a ambos.
+// - Detecta VENTAS MANUALES hechas en Kraken: cierra los lotes abiertos de esa moneda (FIFO), calcula ganancia/pérdida real y avisa por Telegram.
 // - Nunca cancela ni retira. Solo llama a Balance y AddOrder (buy / sell).
 // - Avisa por Telegram de cada compra y venta con el saldo actual, y de errores / falta de saldo.
+// - Guarda un informe de cada ejecución en kraken_autobuy_runs y envía un resumen diario (body {"daily_summary": true}).
 // - La ejecuta un cron con la cabecera x-cron-secret (o el propietario con su JWT). Desplegar con verify_jwt=false.
 // - Secrets: KRAKEN_TRADE_KEY, KRAKEN_TRADE_SECRET, AUTOBUY_CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 // - Topes en código: aunque la base de datos diga otra cosa, nunca se superan.
@@ -12,6 +14,9 @@ const OWNER_UID = "63e9a826-84e7-4c7a-8db9-cf15dab90046";
 const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const KRAKEN = "https://api.kraken.com";
 const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 300;
+const DIP_BUY_PCT = 20; // compra única cuando cae este % desde el máximo de 30 días
+const DIP_COOLDOWN_DAYS = 30; // una sola compra por moneda en este periodo
+const NO_BUY_PAIRS = new Set(["PEPEEUR", "TRUMPEUR", "PUMPEUR", "VIRTUALEUR", "PAXGEUR"]); // nunca se compran (sí se venden si ya hay lotes)
 const REFRESH_PER_RUN = 35, REFRESH_PER_PING = 70; // pares cuyo máximo de 30 días se actualiza por ejecución (1 llamada/seg a Kraken)
 const MAX_SPREAD = 0.03; // no compra si el diferencial compra/venta supera el 3 %
 const ESTIMATED_SELL_FEE_RATE = 0.004; // 0,4 % estimado; la tarifa y el deslizamiento reales pueden variar
@@ -42,6 +47,62 @@ async function notify(text: string): Promise<boolean> {
     });
     return r.ok;
   } catch { return false; /* un fallo de Telegram nunca debe afectar a las órdenes */ }
+}
+
+// Informe de cada ejecución (para el resumen diario y la web). Nunca debe afectar a las órdenes.
+async function saveRun(r: { ok: boolean; universe?: number; liquid?: number; actions: any[]; error?: string }) {
+  try {
+    const buys = r.actions.filter((a) => a.result === "enviada" && a.rule !== "sell");
+    const sells = r.actions.filter((a) => a.result === "enviada" && a.rule === "sell");
+    const skipped: Record<string, number> = {};
+    for (const a of r.actions) if (a.skipped) { const k = a.rule === "sell" ? `Venta: ${a.skipped}` : String(a.skipped); skipped[k] = (skipped[k] ?? 0) + 1; }
+    const dipPairs = [...new Set(r.actions.filter((a) => a.rule && a.rule !== "sell").map((a) => a.pair))];
+    await rest("kraken_autobuy_runs", {
+      method: "POST", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        ok: r.ok, universe: r.universe ?? null, liquid: r.liquid ?? null, in_dip: dipPairs.length,
+        bought: buys.length, bought_eur: buys.reduce((s, a) => s + (Number(a.eur) || 0), 0),
+        sold: sells.length, sold_eur: sells.reduce((s, a) => s + ((Number(a.volume) * Number(a.price)) || 0), 0),
+        errors: r.actions.filter((a) => a.error).length, skipped, dip_pairs: dipPairs.slice(0, 100),
+        error: r.error ?? null, actions: r.actions.slice(0, 300),
+      }),
+    });
+  } catch { /* sin efecto sobre las órdenes */ }
+}
+
+// Resumen de las últimas 24 h por Telegram.
+async function dailySummary() {
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const runsRaw = await (await rest(`kraken_autobuy_runs?run_at=gte.${since}&select=*&order=run_at.asc`)).json();
+  const logsRaw = await (await rest(`kraken_autobuy_log?created_at=gte.${since}&select=*&order=created_at.asc`)).json();
+  const R: any[] = Array.isArray(runsRaw) ? runsRaw : [], L: any[] = Array.isArray(logsRaw) ? logsRaw : [];
+  const failRuns = R.filter((r) => !r.ok).length;
+  const liquid = R.length ? Math.max(...R.map((r) => Number(r.liquid) || 0)) : 0;
+  const skipped: Record<string, number> = {};
+  for (const r of R) for (const [k, v] of Object.entries<any>(r.skipped ?? {})) skipped[k] = (skipped[k] ?? 0) + Number(v);
+  const dip = new Set<string>(); for (const r of R) for (const p of (Array.isArray(r.dip_pairs) ? r.dip_pairs : [])) dip.add(String(p));
+  const buys = L.filter((l) => l.status === "ok" && ["dca", "dip", "dip10", "dip20", "dip30"].includes(l.rule));
+  const sells = L.filter((l) => l.status === "ok" && l.rule === "sell");
+  const manual = L.filter((l) => l.status === "ok" && l.rule === "manual");
+  const errs = L.filter((l) => l.status === "error");
+  const tier = (r: string) => r === "dip10" ? "−10%" : r === "dip20" ? "−20%" : r === "dip30" ? "−30%" : r === "dca" ? "periódica" : "caída";
+  const sum = (a: any[]) => a.reduce((s, l) => s + (Number(l.eur) || 0), 0);
+  const lines: string[] = ["📊 <b>Resumen diario · Bot Kraken</b> (últimas 24 h)"];
+  if (!R.length) lines.push("⚠️ No hay informes de ejecución en las últimas 24 h.");
+  else lines.push(`Ejecuciones: ${R.length}${failRuns ? ` (${failRuns} con error)` : ""} · Monedas vigiladas: ${liquid}`);
+  lines.push(`📉 Con caída para comprar: ${dip.size}${dip.size ? ` (${tgEsc([...dip].slice(0, 10).join(", "))}${dip.size > 10 ? "…" : ""})` : ""}`);
+  lines.push(`🟢 Compras: ${buys.length}${buys.length ? ` · ${fmt(sum(buys))} €` : ""}`);
+  for (const b of buys.slice(0, 10)) lines.push(`   • ${tgEsc(b.pair)} ${fmt(Number(b.eur))} € (${tier(b.rule)})`);
+  lines.push(`🔵 Ventas: ${sells.length}${sells.length ? ` · ${fmt(sum(sells))} €` : ""}`);
+  for (const s of sells.slice(0, 10)) lines.push(`   • ${tgEsc(s.pair)} ${fmt(Number(s.eur))} €`);
+  if (manual.length) lines.push(`✋ Compras manuales detectadas: ${manual.length} · ${fmt(sum(manual))} €`);
+  const sk = Object.entries(skipped).sort((a, b) => b[1] - a[1]);
+  lines.push(`⏭️ Descartadas: ${sk.reduce((s, [, v]) => s + v, 0)}`);
+  for (const [k, v] of sk.slice(0, 8)) lines.push(`   • ${tgEsc(k)}: ${v}`);
+  lines.push(`🔴 Errores: ${errs.length}`);
+  for (const e of errs.slice(0, 5)) lines.push(`   • ${tgEsc(String(e.pair))}: ${tgEsc(String(e.note ?? "").slice(0, 80))}`);
+  const telegram = await notify(lines.join("\n"));
+  return { ok: true, daily_summary: true, telegram, runs: R.length, buys: buys.length, sells: sells.length };
 }
 
 function same(a: string, b: string) {
@@ -102,6 +163,10 @@ Deno.serve(async (req: Request) => {
   let body: any = {};
   try { body = await req.json(); } catch { /* sin cuerpo */ }
   const ping = body?.ping === true;
+  if (body?.daily_summary === true) {
+    try { return json(await dailySummary()); }
+    catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 500); }
+  }
 
   const cfgRes = await rest("kraken_autobuy_config?id=eq.1&select=*");
   const cfg = (await cfgRes.json())?.[0];
@@ -114,8 +179,6 @@ Deno.serve(async (req: Request) => {
   const maxMonth = Math.min(Number(cfg.max_month_eur) || 0, HARD_MAX_MONTH_EUR);
   const reserve = Number(cfg.min_reserve_eur) || 0;
   const dcaDays = Math.min(Math.max(Number(cfg.dca_interval_days) || 7, 1), 30);
-  const dipDays = Math.min(Math.max(Number(cfg.dip_cooldown_days) || 7, 1), 30);
-  const dipPct = Math.min(Math.max(Number(cfg.dip_pct) || 20, 1), 90);
   const sellPct = Math.min(Math.max(Number(cfg.sell_pct) || 0, 0), 500); // 0 = no vende
   const minVol = Math.max(Number(cfg.min_volume_eur) || 0, 0);
   // xStocks: límites y umbrales independientes en USD.
@@ -124,12 +187,12 @@ Deno.serve(async (req: Request) => {
   const stockMaxDayUsd = Math.min(Number(cfg.stock_max_day_usd) || 15, 15);
   const stockMaxMonthUsd = Math.min(Number(cfg.stock_max_month_usd) || 20, 20);
   const stockDipUsd = Math.min(Number(cfg.stock_dip_usd) || 5, stockMaxOrderUsd);
-  const stockDipPct = Math.min(Math.max(Number(cfg.stock_dip_pct) || 10, 1), 90);
   const stockSellPct = Math.min(Math.max(Number(cfg.stock_sell_pct) || 15, 0), 500);
   const stockMinReserveUsd = Math.max(Number(cfg.stock_min_reserve_usd) || 0, 0);
 
   const actions: any[] = [];
   const cache = new Map<string, any>();
+  let runUniverse: number | undefined, runLiquid: number | undefined;
   try {
     const bal0 = await krakenPrivate("/0/private/Balance", key, secret);
 
@@ -139,7 +202,6 @@ Deno.serve(async (req: Request) => {
     for (const [k, p] of Object.entries<any>(allPairs)) {
       if (p.quote !== "ZEUR" || p.status !== "online" || k.endsWith(".d")) continue;
       const base = String(p.base);
-      // Se admiten las acciones tokenizadas de Kraken (xStocks: AAPLx, TSLAx…); se excluye cualquier otra base con minúsculas.
       if (EXCLUDED_BASES.has(base) || /^(USD|EUR)[A-Z0-9]{0,2}$/.test(base) || (/[a-z]/.test(base) && !isXStock(base))) continue;
       meta.set(p.altname, { key: k, ...p });
     }
@@ -156,7 +218,6 @@ Deno.serve(async (req: Request) => {
           if (!q) { tokInfo.other_quote++; continue; }
           tokList.push({ k, p, q });
         }
-        // Si una acción tiene par en EUR y en USD, solo se usa el de EUR.
         const eurBases = new Set(tokList.filter((x) => x.q === "EUR").map((x) => x.p.base));
         for (const { k, p, q } of tokList) {
           if (q === "USD" && eurBases.has(p.base)) continue;
@@ -171,14 +232,12 @@ Deno.serve(async (req: Request) => {
       catch (e) { tokInfo.error = tokInfo.error ?? String((e as Error).message || e).slice(0, 200); }
     }
     const tickOf = (m: any) => tickers[m.key] ?? tickers[m.altname] ?? (m.wsname ? tickers[m.wsname] : undefined);
-    // Cambio EUR/USD (dólares por euro) para contar en euros las compras de acciones con par en USD.
     const fx = Number((tickers["ZEURZUSD"] ?? tickers["EURUSD"])?.c?.[0]) || 0;
     if (!(fx > 0)) {
       for (const [a, m] of [...meta]) if (m.qc === "USD") meta.delete(a);
       if (tokInfo.usd) tokInfo.error = tokInfo.error ?? "Sin cotización EUR/USD: acciones en USD desactivadas";
     }
     const toEur = (m: any, x: number) => (m.qc === "USD" && fx > 0 ? x / fx : x);
-    // Saldo de una moneda: en las acciones tokenizadas puede aparecer como XXXx o XXXx.T
     const haveOf = (bal: Record<string, any>, m: any) =>
       m.tok ? Number(bal[m.base] ?? 0) + Number(bal[`${m.base}.T`] ?? 0) : Number(bal[m.base] ?? 0);
 
@@ -207,20 +266,21 @@ Deno.serve(async (req: Request) => {
     const cacheRows: any[] = await (await rest("kraken_high30?select=*")).json();
     for (const r of Array.isArray(cacheRows) ? cacheRows : []) cache.set(r.pair, r);
     const eurVol = (t: any) => Number(t?.v?.[1] ?? 0) * Number(t?.p?.[1] ?? t?.c?.[0] ?? 0);
+    const volOf = (m: any) => toEur(m, eurVol(tickOf(m)));
+    // Monedas candidatas a compra: volumen suficiente, diferencial bajo y no excluidas; ordenadas de mayor a menor volumen.
     const liquid = [...meta.values()].filter((m) => {
       const t = tickOf(m); if (!t) return false;
+      if (NO_BUY_PAIRS.has(m.altname)) return false;
       const ask = Number(t.a?.[0]), bid = Number(t.b?.[0]);
-      return (!m.tok || stockEnabled) && toEur(m, eurVol(t)) >= (m.tok ? Math.min(minVol, STOCK_MIN_VOLUME_EUR) : minVol) && ask > 0 && bid > 0 && (ask - bid) / ask <= MAX_SPREAD;
-    });
+      return (!m.tok || stockEnabled) && volOf(m) >= (m.tok ? Math.min(minVol, STOCK_MIN_VOLUME_EUR) : minVol) && ask > 0 && bid > 0 && (ask - bid) / ask <= MAX_SPREAD;
+    }).sort((a, b) => volOf(b) - volOf(a));
+    runUniverse = meta.size; runLiquid = liquid.length;
 
     if (ping) {
       const s = await snapshot();
       await refreshCache(liquid, REFRESH_PER_PING);
-      const tokLiquid = liquid.filter((m) => m.tok).length;
-      const ok = await notify(`✅ <b>Bot Kraken en modo REAL</b>\nMonedas vigiladas: ${liquid.length} (de ${meta.size} pares en EUR)\nAcciones tokenizadas: ${tokLiquid} vigiladas (de ${tokInfo.eur} pares en EUR y ${tokInfo.usd} en USD${tokInfo.other_quote ? `; ${tokInfo.other_quote} solo en otra divisa, ignoradas` : ""})${tokInfo.error ? `\n⚠️ ${tgEsc(tokInfo.error)}` : ""}\nCripto: compras −10/−20/−30% (40/30/30) · venta +${sellPct}%\nxStocks: compras −10/−20/−30% (hasta 5 USD por tramo) · venta +${stockSellPct}%${saldoTxt(s)}`);
-      return json({ ok: true, ping: true, telegram: ok, enabled: !!cfg.enabled, universe: meta.size, liquid: liquid.length, cached: cache.size, eur: s.eur, total: s.total,
-        xstocks: tokLiquid, xstock_pairs: liquid.filter((m) => m.tok).map((m) => m.altname),
-        tokenized: { pairs_total: tokInfo.total, pairs_eur: tokInfo.eur, pairs_usd: tokInfo.usd, usd_balance: s.usd, eurusd: fx, other_quote_ignored: tokInfo.other_quote, liquid: tokLiquid, sample: liquid.filter((m) => m.tok).slice(0, 8).map((m) => m.altname), error: tokInfo.error } });
+      const ok = await notify(`✅ <b>Bot Kraken en modo REAL</b>\nMonedas vigiladas: ${liquid.length} (volumen ≥ ${fmt(minVol, 0)} €/día)\nCompra única de ${fmt(Math.min(Number(cfg.dip_eur) || 0, maxOrder))} € al −${DIP_BUY_PCT}% del máximo de 30 días (una vez cada ${DIP_COOLDOWN_DAYS} días por moneda, primero las más grandes) · venta +${sellPct}%${saldoTxt(s)}`);
+      return json({ ok: true, ping: true, telegram: ok, enabled: !!cfg.enabled, universe: meta.size, liquid: liquid.length, pairs: liquid.map((m) => m.altname), cached: cache.size, eur: s.eur, total: s.total });
     }
 
     const logRes = await rest(`kraken_autobuy_log?created_at=gte.${new Date(now - 62 * day).toISOString()}&status=in.(ok,pending)&select=*`);
@@ -242,11 +302,11 @@ Deno.serve(async (req: Request) => {
     }
     let eurBalance = Number(bal0.ZEUR ?? bal0.EUR ?? 0);
     let usdBalance = Number(bal0.ZUSD ?? bal0.USD ?? 0);
-    // Acciones tokenizadas con un error de compra en las últimas 24 h (p. ej. cuenta sin acceso): no se reintentan cada hora.
     const errRows = await (await rest(`kraken_autobuy_log?status=eq.error&rule=in.(dca,dip,dip10,dip20,dip30)&created_at=gte.${new Date(now - day).toISOString()}&select=pair`)).json();
     const errPairs = new Set<string>((Array.isArray(errRows) ? errRows : []).map((r: any) => r.pair));
+    // Ventas manuales candidatas (se rellenan al leer TradesHistory y Ledgers; se procesan después de importar las compras).
+    const sellCands: { key: string; order: string; pair: string; time: number; vol: number; proceeds: number; fee: number }[] = [];
     // Importa compras manuales recientes de Kraken. Requiere permiso "Query Closed Orders & Trades" y "Query ledger entries".
-    // Se excluyen órdenes ya registradas por el bot y se deduplica por trade ID.
     let manualSync: any = { imported: 0, checked: 0, buy_trades: 0, already_known: 0, bot_trades: 0, unmatched_pair: 0, skipped_invalid: 0, error: null, pairs: [] as string[] };
     try {
       const manualRows = await (await rest("kraken_autobuy_log?rule=eq.manual&select=txid,external_trade_id")).json();
@@ -258,7 +318,6 @@ Deno.serve(async (req: Request) => {
       const botRows = await (await rest("kraken_autobuy_log?rule=in.(dca,dip,dip10,dip20,dip30)&select=txid")).json();
       const botOrderIds = new Set<string>();
       for (const l of Array.isArray(botRows) ? botRows : []) for (const id of String(l.txid ?? "").split(",")) if (id) botOrderIds.add(id);
-      // Conserva también los ordertxid y los trade IDs de TradesHistory para no reimportarlos desde Ledgers.
       const seenOrderIds = new Set<string>(botOrderIds);
       const start = String(Math.floor((now - 365 * day) / 1000));
       for (let page = 0; page < 10; page++) {
@@ -267,7 +326,14 @@ Deno.serve(async (req: Request) => {
         const entries = Object.entries<any>(trades);
         manualSync.checked += entries.length;
         for (const [tradeId, tr] of entries) {
-          seenOrderIds.add(tradeId); // el refid de un movimiento tipo trade en Ledgers es el ID de la operación
+          seenOrderIds.add(tradeId);
+          if (String(tr.type).toLowerCase() === "sell") {
+            // Venta (del bot o manual): se decide más abajo si es manual comparando con lo ya registrado.
+            const sm = [...meta.values()].find((x: any) => x.key === tr.pair || x.altname === tr.pair);
+            if (sm && !sm.tok && sm.quote === "ZEUR" && Number(tr.vol) > 0 && Number(tr.cost) > 0)
+              sellCands.push({ key: tradeId, order: String(tr.ordertxid ?? ""), pair: String(sm.altname), time: Number(tr.time), vol: Number(tr.vol), proceeds: Number(tr.cost), fee: Math.abs(Number(tr.fee ?? 0)) });
+            continue;
+          }
           if (String(tr.type).toLowerCase() !== "buy") continue;
           manualSync.buy_trades++;
           if (tr.ordertxid) seenOrderIds.add(String(tr.ordertxid));
@@ -302,8 +368,7 @@ Deno.serve(async (req: Request) => {
         await sleep(1100);
       }
 
-      // Respaldo para compras hechas con el botón Comprar/Buy de Kraken:
-      // aparecen en Ledgers (tipo trade, o spend + receive) aunque no estén en TradesHistory.
+      // Respaldo para compras hechas con el botón Comprar/Buy de Kraken (aparecen en Ledgers).
       manualSync.ledger_checked = 0;
       manualSync.ledger_imported = 0;
       manualSync.ledger_types = {} as Record<string, number>;
@@ -329,8 +394,6 @@ Deno.serve(async (req: Request) => {
         await sleep(1100);
       }
 
-      // Saldo de cada moneda que aún no pertenece a ningún lote: una compra solo se importa si todavía está en la cuenta
-      // (así no aparecen compras antiguas ya vendidas). Se reparte de la más reciente a la más antigua.
       const openRaw = await (await rest("kraken_autobuy_log?status=eq.ok&sold=eq.false&rule=in.(dca,dip,dip10,dip20,dip30,manual)&volume=not.is.null&select=pair,volume&limit=5000")).json();
       const openVol = new Map<string, number>();
       for (const l of Array.isArray(openRaw) ? openRaw : []) openVol.set(l.pair, (openVol.get(l.pair) ?? 0) + Number(l.volume));
@@ -346,6 +409,19 @@ Deno.serve(async (req: Request) => {
           return n !== "EUR" && n !== "USD" && Number(x.amount) > 0;
         });
         if (!eurEntry || !cryptoEntry) {
+          // ¿Es una venta hecha con el botón Vender/Convertir de Kraken? (sale cripto, entra EUR)
+          const eurIn = entries.find((x) => normalize(String(x.asset ?? "")) === "EUR" && Number(x.amount) > 0);
+          const cryptoOut = entries.find((x) => {
+            const n = normalize(String(x.asset ?? ""));
+            return n !== "EUR" && n !== "USD" && Number(x.amount) < 0;
+          });
+          if (eurIn && cryptoOut) {
+            const sm = meta.get(`${normalize(String(cryptoOut.asset))}EUR`);
+            const sVol = Math.abs(Number(cryptoOut.amount)) + Math.abs(Number(cryptoOut.fee ?? 0));
+            if (sm && !sm.tok && sm.quote === "ZEUR" && sVol > 0 && Number(eurIn.amount) > 0)
+              sellCands.push({ key: refid, order: "", pair: String(sm.altname), time, vol: sVol, proceeds: Number(eurIn.amount), fee: Math.abs(Number(eurIn.fee ?? 0)) });
+            continue;
+          }
           if (manualSync.ledger_unmatched.length < 5) manualSync.ledger_unmatched.push({ types: entries.map((x) => x.type), assets: entries.map((x) => x.asset), amounts: entries.map((x) => x.amount) });
           continue;
         }
@@ -381,17 +457,86 @@ Deno.serve(async (req: Request) => {
     } catch (e) {
       manualSync.error = String((e as Error).message || e).slice(0, 240);
     }
+
+    // ---- VENTAS MANUALES: cierra lotes abiertos (el más antiguo primero), calcula ganancia/pérdida real y avisa ----
+    // Solo se cierran lotes comprados ANTES de la venta; las ventas de monedas sin lotes registrados se ignoran.
+    // Las ventas del bot ya están registradas (sell_txid / txid de la orden) y no se vuelven a contar.
+    const manualSellSync: any = { candidates: sellCands.length, imported: 0, closed_lots: 0, already_known: 0, no_lots: 0, error: null as string | null };
+    try {
+      if (sellCands.length) {
+        const kRows = await (await rest("kraken_autobuy_log?or=(rule.eq.sell,sold.eq.true)&select=rule,txid,sell_txid,external_trade_id&limit=5000")).json();
+        const knownSell = new Set<string>();
+        for (const r of Array.isArray(kRows) ? kRows : []) {
+          if (r.rule === "sell") for (const id of String(r.txid ?? "").split(",")) if (id) knownSell.add(id);
+          for (const id of String(r.sell_txid ?? "").split(",")) if (id) knownSell.add(id);
+          if (r.external_trade_id && String(r.external_trade_id).startsWith("sell:")) knownSell.add(String(r.external_trade_id).slice(5));
+        }
+        const openLotsRaw = await (await rest("kraken_autobuy_log?status=eq.ok&sold=eq.false&rule=in.(dca,dip,dip10,dip20,dip30,manual)&volume=not.is.null&select=*&order=created_at.asc&limit=5000")).json();
+        let openLots: any[] = Array.isArray(openLotsRaw) ? openLotsRaw : [];
+        const ok = (r: Response, what: string) => { if (!r.ok) throw new Error(what); return r; };
+        for (const s of sellCands.sort((a, b) => a.time - b.time)) {
+          if (knownSell.has(s.key) || (s.order && knownSell.has(s.order))) { manualSellSync.already_known++; continue; }
+          const pairLots = openLots.filter((l) => l.pair === s.pair && Number(l.volume) > 1e-12 && Date.parse(l.created_at) <= s.time * 1000 + 120000)
+            .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+          if (!pairLots.length) { manualSellSync.no_lots++; continue; }
+          const netPrice = (s.proceeds - s.fee) / s.vol;
+          const sellAt = new Date(s.time * 1000).toISOString();
+          let remaining = s.vol, closedVol = 0, closedCost = 0, lotsClosed = 0;
+          for (const l of pairLots) {
+            if (remaining <= 1e-9) break;
+            const lv = Number(l.volume), le = Number(l.eur);
+            let take = Math.min(remaining, lv);
+            const full = lv - take <= Math.max(1e-9, lv * 0.002);
+            if (full) take = lv;
+            const costPart = le * (take / lv);
+            if (full) {
+              ok(await rest(`kraken_autobuy_log?id=eq.${l.id}`, { method: "PATCH", body: JSON.stringify({ sold: true, sold_at: sellAt, sell_price: netPrice, sell_txid: s.key }) }), "No se pudo cerrar el lote " + l.id);
+              openLots = openLots.filter((x) => x.id !== l.id);
+            } else {
+              // Venta parcial: el lote original conserva lo que queda y se crea otra fila con la parte vendida.
+              ok(await rest(`kraken_autobuy_log?id=eq.${l.id}`, { method: "PATCH", body: JSON.stringify({ volume: lv - take, eur: le - costPart }) }), "No se pudo dividir el lote " + l.id);
+              ok(await rest("kraken_autobuy_log", {
+                method: "POST", headers: { Prefer: "return=minimal" },
+                body: JSON.stringify({
+                  pair: l.pair, rule: l.rule, eur: costPart, price: l.price, volume: take, status: "ok", txid: l.txid, external_trade_id: null,
+                  created_at: l.created_at, note: l.note, reference_high: l.reference_high ?? null,
+                  sold: true, sold_at: sellAt, sell_price: netPrice, sell_txid: s.key,
+                }),
+              }), "No se pudo registrar la parte vendida del lote " + l.id);
+              l.volume = lv - take; l.eur = le - costPart;
+            }
+            remaining -= take; closedVol += take; closedCost += costPart; lotsClosed++;
+          }
+          if (!(closedVol > 0)) { manualSellSync.no_lots++; continue; }
+          // Fila de venta (igual que las ventas del bot) para que quede registrada y no se cuente dos veces.
+          ok(await rest("kraken_autobuy_log", {
+            method: "POST", headers: { Prefer: "return=minimal" },
+            body: JSON.stringify({
+              pair: s.pair, rule: "sell", eur: closedVol * netPrice, price: netPrice, volume: closedVol, status: "ok",
+              txid: s.key, external_trade_id: "sell:" + s.key, created_at: sellAt, note: "Venta manual importada de Kraken",
+            }),
+          }), "No se pudo registrar la venta manual");
+          knownSell.add(s.key);
+          manualSellSync.imported++; manualSellSync.closed_lots += lotsClosed;
+          const proceedsNet = closedVol * netPrice, profit = proceedsNet - closedCost;
+          const extra = remaining > 1e-8 ? `\nℹ️ ${fmt(remaining, 8)} de lo vendido no correspondía a compras registradas por el bot.` : "";
+          await notify(`🔵 <b>VENTA MANUAL DETECTADA EN KRAKEN</b>\n${tgEsc(s.pair)}: ${fmt(closedVol, 8)} a ${fmt(netPrice, netPrice < 1 ? 8 : 4)} €\nCoste de los lotes: ${fmt(closedCost)} € · Ingreso neto: ${fmt(proceedsNet)} €\n${profit >= 0 ? "✅ Beneficio" : "🔻 Pérdida"}: <b>${profit >= 0 ? "+" : "−"}${fmt(Math.abs(profit))} €</b>${extra}`);
+        }
+      }
+    } catch (e) {
+      manualSellSync.error = String((e as Error).message || e).slice(0, 240);
+    }
+
     const lotsRaw = await (await rest("kraken_autobuy_log?status=eq.ok&sold=eq.false&rule=in.(dca,dip,dip10,dip20,dip30,manual)&volume=not.is.null&select=*")).json();
     const lots: any[] = Array.isArray(lotsRaw) ? lotsRaw : [];
 
-    // Modo de comprobación: importa compras manuales y sale sin enviar órdenes de compra/venta.
     if (body?.sync_only === true) {
-      return json({ ok: true, sync_only: true, manual_sync: manualSync,
+      return json({ ok: true, sync_only: true, buy_candidates: liquid.map((m) => m.altname), manual_sync: manualSync, manual_sell_sync: manualSellSync,
         open_lots: lots.length, manual_open_lots: lots.filter((l) => l.rule === "manual").length,
         sell_target_pct: sellPct, estimated_sell_fee_pct: ESTIMATED_SELL_FEE_RATE * 100 });
     }
 
-    // ---- VENTAS: lotes comprados por el bot que ya suben sell_pct % (cualquier par, aunque ya no sea líquido) ----
+    // ---- VENTAS: lotes que ya suben sell_pct % (cualquier par, aunque ya no sea candidato a compra) ----
     if (sellPct > 0 || stockSellPct > 0) {
       for (const pair of [...new Set(lots.map((l) => l.pair))]) {
         try {
@@ -449,10 +594,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // ---- COMPRAS: caída de dip_pct % desde el máximo de 30 días (rotando el orden cada hora) ----
-    const off = liquid.length ? Math.floor(now / 3600000) % liquid.length : 0;
-    const ordered = liquid.slice(off).concat(liquid.slice(0, off));
-    let tokHalt = false; // si Kraken rechaza una orden de acción (p. ej. mercado cerrado), no se insiste con el resto de acciones en esta ejecución
+    // ---- COMPRAS: una sola compra por moneda al caer un 20 % desde su máximo de 30 días (primero las de mayor volumen) ----
+    const ordered = liquid;
+    let tokHalt = false;
     for (const m of ordered) {
       const pair = m.altname as string;
       if (m.tok && tokHalt) continue;
@@ -468,18 +612,10 @@ Deno.serve(async (req: Request) => {
         const highRow = cache.get(pair);
         if (activeDipEur > 0 && highRow) {
           const high = Math.max(Number(highRow.high), Number(tick?.h?.[1]) || 0);
-          const tiers = [
-            { rule: "dip10", pct: 10, weight: 0.40 },
-            { rule: "dip20", pct: 20, weight: 0.30 },
-            { rule: "dip30", pct: 30, weight: 0.30 },
-          ];
-          // Cada tramo solo se compra una vez cada 30 días. En xStocks cada tramo es de hasta 5 USD;
-          // en cripto, dip_eur es el presupuesto total del ciclo y se reparte 40/30/30.
-          for (const tier of tiers) {
-            if (now - last(tier.rule) < 30 * day) continue;
-            if (price <= high * (1 - tier.pct / 100)) {
-              todo.push({ rule: tier.rule, eur: m.tok ? activeDipEur : activeDipEur * tier.weight });
-            }
+          // Cualquier compra por caída anterior (incluidos los tramos antiguos) bloquea la moneda durante 30 días.
+          const lastDip = Math.max(last("dip"), last("dip10"), last("dip20"), last("dip30"));
+          if (now - lastDip >= DIP_COOLDOWN_DAYS * day && price <= high * (1 - DIP_BUY_PCT / 100)) {
+            todo.push({ rule: "dip20", eur: activeDipEur });
           }
         }
 
@@ -488,7 +624,7 @@ Deno.serve(async (req: Request) => {
           const isStock = !!m.tok;
           const eur = Math.floor(Math.min(a.eur, isStock ? stockMaxOrderUsd / fx : maxOrder) * 100) / 100;
           const isUsd = m.qc === "USD";
-          const q = isUsd ? Math.floor(eur * fx * 100) / 100 : eur; // importe en la divisa del par
+          const q = isUsd ? Math.floor(eur * fx * 100) / 100 : eur;
           const stockOrderUsd = eur * fx;
           const costmin = Number(m.costmin ?? 0), ordermin = Number(m.ordermin ?? 0);
           const why = eur < 1 ? "Importe demasiado bajo"
@@ -512,7 +648,6 @@ Deno.serve(async (req: Request) => {
             continue;
           }
 
-          // Acciones tokenizadas: volumen en unidades de la acción (con margen del 0,5 % para la comisión).
           const tdec = Number(m.lot_decimals ?? 8);
           let tokVol = 0;
           if (m.tok) {
@@ -524,7 +659,6 @@ Deno.serve(async (req: Request) => {
           const id = (await ins.json())?.[0]?.id;
           const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
           try {
-            // Criptomonedas: importe en EUR (viqc). Acciones tokenizadas: volumen en la moneda base (con margen del 0,5 % para la comisión).
             let orderParams: Record<string, string> = { pair, type: "buy", ordertype: "market", volume: eur.toFixed(2), oflags: "viqc" };
             if (m.tok) orderParams = { pair, type: "buy", ordertype: "market", volume: tokVol.toFixed(tdec), asset_class: "tokenized_asset" };
             const res = await krakenPrivate("/0/private/AddOrder", key, secret, orderParams);
@@ -534,7 +668,7 @@ Deno.serve(async (req: Request) => {
             await sleep(1500);
             const s = await snapshot().catch(() => null);
             if (s) { eurBalance = s.eur; usdBalance = s.usd; }
-            const tierLabel = a.rule === "dip10" ? "caída −10%" : a.rule === "dip20" ? "caída −20%" : a.rule === "dip30" ? "caída −30%" : "compra periódica";
+            const tierLabel = a.rule === "dca" ? "compra periódica" : `caída −${DIP_BUY_PCT}%`;
             await notify(`🟢 <b>COMPRA Kraken</b>\n${tgEsc(pair)}: ${isUsd ? `${fmt(q)} $ (≈ ${fmt(eur)} €)` : `${fmt(eur)} €`} a ${fmt(price, price < 1 ? 5 : 2)} ${isUsd ? "$" : "€"} (${tierLabel} desde el máximo de 30 días)\nObjetivo de venta: ${fmt(price * (1 + (isStock ? stockSellPct : sellPct) / 100), price < 1 ? 5 : 2)} ${isUsd ? "$" : "€"} (+${isStock ? stockSellPct : sellPct}%)${s ? saldoTxt(s) : ""}`);
           } catch (e) {
             if (m.tok) tokHalt = true;
@@ -549,9 +683,12 @@ Deno.serve(async (req: Request) => {
     }
 
     await refreshCache(liquid, REFRESH_PER_RUN);
-    return json({ ok: true, universe: meta.size, pairs_checked: ordered.length, cached: cache.size, manual_sync: manualSync, actions });
+    await saveRun({ ok: true, universe: meta.size, liquid: liquid.length, actions });
+    return json({ ok: true, universe: meta.size, pairs_checked: ordered.length, cached: cache.size, manual_sync: manualSync, manual_sell_sync: manualSellSync, actions });
   } catch (e) {
-    return json({ ok: false, error: String((e as Error).message || e), actions }, 502);
+    const msg = String((e as Error).message || e);
+    await saveRun({ ok: false, universe: runUniverse, liquid: runLiquid, actions, error: msg.slice(0, 300) });
+    return json({ ok: false, error: msg, actions }, 502);
   }
 
   // Actualiza el máximo de 30 días de los pares más antiguos de la caché (los que faltan, primero).
