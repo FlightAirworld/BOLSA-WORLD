@@ -46,7 +46,7 @@
   sec.innerHTML = '<div class="section-head"><div><p class="eyebrow">KRAKEN · TIEMPO REAL</p><h2>Criptomonedas más activas</h2></div><span id="clPill" class="pill pending">Conectando…</span></div>' +
     '<div id="clRows"><p class="muted tiny">Cargando mercado…</p></div>' +
     '<p id="clMsg" class="tiny" role="status" aria-live="polite"></p>' +
-    '<p class="tiny muted">Las 10 monedas con más movimiento hoy (en euros) entre las 25 de mayor volumen. «Hoy» = variación desde las 00:00 UTC. COMPRA y VENDE envían una orden real a mercado en Kraken: compra de 5 a 25 € por orden; VENDE vende todo tu saldo de esa moneda. Se pide confirmación siempre.</p>';
+    '<p class="tiny muted">Las 10 monedas con más movimiento hoy (en euros) entre las 25 de mayor volumen que tu cuenta puede comprar en Kraken. «Hoy» = variación desde las 00:00 UTC. COMPRA y VENDE envían una orden real a mercado en Kraken: compra de 5 a 25 € por orden; VENDE vende todo tu saldo de esa moneda. Se pide confirmación siempre.</p>';
   panel.insertBefore(sec, panel.firstChild);
   const $c = (id) => document.getElementById(id);
   const rowsEl = $c("clRows"), pill = $c("clPill"), msgEl = $c("clMsg");
@@ -78,8 +78,30 @@
       out.push({ pair: p.altname, base: p.altname.replace(/EUR$/, ""), name: sym.split("/")[0], sym, open, last, pct: (last / open - 1) * 100, vol, dir: 0 });
     }
     out.sort((a, b) => b.vol - a.vol);
-    return out.slice(0, TOP_BY_VOLUME).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, SHOW).sort((a, b) => b.pct - a.pct);
+    return out.slice(0, TOP_BY_VOLUME);
   }
+
+  // Pregunta a Kraken (solo validación, sin ejecutar nada) qué pares puede comprar tu cuenta (restricciones por país).
+  const allowed = new Map();
+  async function filterAllowed(pool) {
+    const unknown = pool.filter((p) => !allowed.has(p.pair)).map((p) => p.pair);
+    if (unknown.length) {
+      try {
+        const { data } = await sb.auth.getSession(); const tok = data?.session?.access_token;
+        if (tok) {
+          const r = await fetch(TRADE_URL, {
+            method: "POST",
+            headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "check", pairs: unknown })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.results) for (const [pair, v] of Object.entries(d.results)) allowed.set(pair, v.ok !== false);
+        }
+      } catch { /* si falla la comprobación se muestran todas */ }
+    }
+    return pool.filter((p) => allowed.get(p.pair) !== false);
+  }
+  const selectTop = (pool) => pool.slice().sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, SHOW).sort((a, b) => b.pct - a.pct);
 
   function updateRow(it) {
     if (!it.el) return;
@@ -157,7 +179,7 @@
 
   async function refreshPick() {
     try {
-      const top = await pickTop();
+      const top = selectTop(await filterAllowed(await pickTop()));
       const same = top.length === items.length && top.every((t) => items.some((i) => i.sym === t.sym));
       if (same) { top.forEach((t) => { const it = bySym.get(t.sym); it.open = t.open; }); return; }
       items = top; buildRows(); connect();
