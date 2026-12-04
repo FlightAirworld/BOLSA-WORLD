@@ -170,8 +170,8 @@ async function loadAutobuy() {
     krakenMode = !abEnabled ? "pausada" : "activa (compra en caídas y vende con beneficio, con topes de gasto)"; renderKrakenStatus();
     pill.className = abEnabled ? "pill" : "pill pending";
     btn.hidden = false; btn.textContent = abEnabled ? "Pausar" : "Activar";
-    const d = Number(cfg.dip_eur) || 0;
-    st.textContent = `Vigila criptomonedas EUR líquidas cada hora · Presupuesto por moneda y ciclo ${money(d)}: compras al −10/−20/−30% del máximo de 30 días (${money(d * 0.4)} / ${money(d * 0.3)} / ${money(d * 0.3)}) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
+    const d = Math.min(Number(cfg.dip_eur) || 0, Number(cfg.max_order_eur) || 0);
+    st.textContent = `Vigila criptomonedas EUR líquidas cada hora · Solo monedas que mueven más de ${money(cfg.min_volume_eur)} al día (primero las más grandes) · Compra única de ${money(d)} por moneda cuando cae un 20% desde su máximo de 30 días (una vez cada 30 días por moneda) · Venta al +${cfg.sell_pct}% sobre precio medio ponderado` + (Number(cfg.dca_eur) > 0 ? ` · Periódica adicional: ${money(cfg.dca_eur)} cada ${cfg.dca_interval_days} d` : "") + ` · Topes: ${money(cfg.max_order_eur)}/orden, ${money(cfg.max_day_eur)}/día, ${money(cfg.max_month_eur)}/mes.`;
     const { data: log } = await sb.from("kraken_autobuy_log").select("*").order("created_at", { ascending: false }).limit(10);
     const label = { ok: "Hecha", error: "Error", pending: "Pendiente", sin_saldo: "Sin saldo", aviso: "Aviso" };
     rows.innerHTML = (log || []).length ? log.map(l => `<tr><td>${esc(new Date(l.created_at).toLocaleString("es-ES"))}</td><td>${esc(l.pair)}</td><td>${ruleLabel(l.rule)}</td><td>${money(l.eur)}</td><td>${esc(label[l.status] || l.status)}</td></tr>`).join("")
