@@ -137,6 +137,7 @@ async function loadKraken(accessToken, silent = false) {
       <td>${b.eur_value === null ? "sin precio en €" : money(b.eur_value)}</td></tr>`).join("")
       : '<tr><td colspan="4" class="muted">La cuenta no tiene saldo.</td></tr>';
     total.textContent = money(d.total_eur);
+    const cashEl = $("krakenCash"); if (cashEl) cashEl.textContent = money(Number((list.find(x => x.asset === "EUR") || {}).amount) || 0);
     krakenPrices = Object.fromEntries(list.filter(b => b.eur_price !== null).map(b => [b.asset, b.eur_price]));
     renderPnl();
     addEquityPoint(Date.now(), Number(d.total_eur));

@@ -41,7 +41,7 @@
 <article class="account-card"><div class="account-top"><div class="provider-icon kraken">K</div><span id="krakenPill" class="pill pending">Comprobando…</span></div><h2>Kraken</h2><p class="muted">Criptomonedas · Mercado Spot</p><p id="krakenStatus" class="account-description">Saldos desde Supabase. Las claves API nunca se exponen en el navegador.</p></article>
 </section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">VISIÓN CONJUNTA</p><h2>Cartera</h2></div><span id="portfolioPill" class="pill pending">Esperando datos</span></section>
-<section class="summary-grid"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div></section>
+<section class="summary-grid" style="grid-template-columns:1fr 1fr"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div><div class="summary-card"><small>SALDO PARA COMPRAS</small><b id="krakenCash">—</b><span class="tiny muted">Euros libres en Kraken</span></div></section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ganancias y pérdidas</h2></div><span id="pnlPill" class="pill pending">Calculando…</span></section>
 <section class="summary-grid">
 <div class="summary-card"><small>GANANCIA REALIZADA</small><b id="pnlGain">—</b><span id="pnlGainSub" class="tiny muted"></span></div>
@@ -77,7 +77,7 @@
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
   <script src="crypto-live.js?v=7"></script>
   <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
 </body></html>
