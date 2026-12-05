@@ -1,7 +1,7 @@
-// Edge Function: kraken-autobuy — compra única por moneda al −20 % y ventas automáticas en Kraken.
+// Edge Function: kraken-autobuy — compras al −20 % (repetibles) y ventas automáticas en Kraken.
 // - Universo: monedas con par XXXEUR online en Kraken (sin stablecoins, divisas ni las monedas excluidas).
 // - Solo compra monedas con volumen diario >= min_volume_eur, empezando por las de mayor volumen.
-// - Compra UNA sola vez por moneda (cada 30 días) cuando el precio cae un 20 % desde su máximo de 30 días.
+// - Compra cada vez que el precio cae un 20 % (desde el máximo de 30 días o desde su última compra abierta), sin límite de veces por mes; solo frenan los topes de importe.
 // - Vigila lotes del bot y compras manuales importadas de Kraken; aplica el mismo sell_pct % a ambos.
 // - Detecta VENTAS MANUALES hechas en Kraken: cierra los lotes abiertos de esa moneda (FIFO), calcula ganancia/pérdida real y avisa por Telegram.
 // - Nunca cancela ni retira. Solo llama a Balance y AddOrder (buy / sell).
@@ -14,12 +14,11 @@ const OWNER_UID = "63e9a826-84e7-4c7a-8db9-cf15dab90046";
 const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const KRAKEN = "https://api.kraken.com";
 const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 300;
-const DIP_BUY_PCT = 20; // compra única cuando cae este % desde el máximo de 30 días
-const DIP_COOLDOWN_DAYS = 30; // una sola compra por moneda en este periodo
+const DIP_BUY_PCT = 20; // compra cuando cae este % desde el máximo de 30 días o desde la última compra abierta de la moneda
 const NO_BUY_PAIRS = new Set(["PEPEEUR", "TRUMPEUR", "PUMPEUR", "VIRTUALEUR", "PAXGEUR"]); // nunca se compran (sí se venden si ya hay lotes)
 const REFRESH_PER_RUN = 35, REFRESH_PER_PING = 70; // pares cuyo máximo de 30 días se actualiza por ejecución (1 llamada/seg a Kraken)
 const MAX_SPREAD = 0.03; // no compra si el diferencial compra/venta supera el 3 %
-const ESTIMATED_SELL_FEE_RATE = 0.004; // 0,4 % estimado; la tarifa y el deslizamiento reales pueden variar
+const ESTIMATED_SELL_FEE_RATE = 0.004; // 0,4 % estimado de comisión de venta: se suma al objetivo para que el +sell_pct % quede neto
 const EXCLUDED_BASES = new Set(["ZUSD", "ZGBP", "ZCAD", "ZJPY", "ZAUD", "AUD", "CHF", "DAI", "PYUSD", "TUSD", "FDUSD", "RLUSD", "AUSD", "XUSD"]);
 const STOCK_MIN_VOLUME_EUR = 200; // volumen mínimo diario (€) para acciones tokenizadas: se usa el menor entre este y min_volume_eur de la configuración
 const INCLUDE_TOKENIZED_STOCKS = false; // Solo criptomonedas; xStocks desactivado
@@ -279,7 +278,7 @@ Deno.serve(async (req: Request) => {
     if (ping) {
       const s = await snapshot();
       await refreshCache(liquid, REFRESH_PER_PING);
-      const ok = await notify(`✅ <b>Bot Kraken en modo REAL</b>\nMonedas vigiladas: ${liquid.length} (volumen ≥ ${fmt(minVol, 0)} €/día)\nCompra única de ${fmt(Math.min(Number(cfg.dip_eur) || 0, maxOrder))} € al −${DIP_BUY_PCT}% del máximo de 30 días (una vez cada ${DIP_COOLDOWN_DAYS} días por moneda, primero las más grandes) · venta +${sellPct}%${saldoTxt(s)}`);
+      const ok = await notify(`✅ <b>Bot Kraken en modo REAL</b>\nMonedas vigiladas: ${liquid.length} (volumen ≥ ${fmt(minVol, 0)} €/día)\nCompra de ${fmt(Math.min(Number(cfg.dip_eur) || 0, maxOrder))} € cada vez que cae −${DIP_BUY_PCT}% (desde el máximo de 30 días o desde la última compra abierta; primero las más grandes) · venta +${sellPct}%${saldoTxt(s)}`);
       return json({ ok: true, ping: true, telegram: ok, enabled: !!cfg.enabled, universe: meta.size, liquid: liquid.length, pairs: liquid.map((m) => m.altname), cached: cache.size, eur: s.eur, total: s.total });
     }
 
@@ -594,7 +593,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // ---- COMPRAS: una sola compra por moneda al caer un 20 % desde su máximo de 30 días (primero las de mayor volumen) ----
+    // ---- COMPRAS: cada vez que cae otro 20 % (primero las de mayor volumen) ----
     const ordered = liquid;
     let tokHalt = false;
     for (const m of ordered) {
@@ -612,9 +611,12 @@ Deno.serve(async (req: Request) => {
         const highRow = cache.get(pair);
         if (activeDipEur > 0 && highRow) {
           const high = Math.max(Number(highRow.high), Number(tick?.h?.[1]) || 0);
-          // Cualquier compra por caída anterior (incluidos los tramos antiguos) bloquea la moneda durante 30 días.
-          const lastDip = Math.max(last("dip"), last("dip10"), last("dip20"), last("dip30"));
-          if (now - lastDip >= DIP_COOLDOWN_DAYS * day && price <= high * (1 - DIP_BUY_PCT / 100)) {
+          // Sin límite de compras por mes: vuelve a comprar cada vez que cae otro 20 %.
+          // Referencia = el menor entre el máximo de 30 días y el precio de la última compra abierta (sin vender) del bot en esa moneda;
+          // así no repite la compra en cada ejecución mientras el precio sigue abajo. Al vender el lote, vuelve a valer el máximo de 30 días.
+          const openBuyPrices = lots.filter((l) => l.pair === pair && l.rule !== "manual" && Number(l.price) > 0).map((l) => Number(l.price));
+          const ref = openBuyPrices.length ? Math.min(high, Math.min(...openBuyPrices)) : high;
+          if (price <= ref * (1 - DIP_BUY_PCT / 100)) {
             todo.push({ rule: "dip20", eur: activeDipEur });
           }
         }
