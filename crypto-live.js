@@ -27,6 +27,12 @@
 .cl-buy{background:#12331f;color:#3ddc97;border-color:#1f6b43!important}
 .cl-sell{background:#3a1519;color:#ff6b6b;border-color:#7a2a31!important}
 .cl-act button:disabled{opacity:.35;cursor:not-allowed}
+.cl-trend{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;color:#91a0b8}
+.cl-t{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;background:#0c1220;border:1px solid #1b2538;font-size:11px}
+.cl-tl{font-size:10px;letter-spacing:.08em;color:#91a0b8}
+.cl-t b{font-size:11px;letter-spacing:.04em}
+.cl-t small{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.cl-t.up b,.cl-t.up small{color:#3ddc97}.cl-t.down b,.cl-t.down small{color:#ff6b6b}
 @media(min-width:640px){.cl-act{flex:0 0 auto}.cl-act button{padding:9px 16px}}
 .cl-ov{position:fixed;inset:0;background:rgba(3,6,14,.78);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .cl-card{background:#0f1626;border:1px solid #253249;border-radius:16px;padding:20px;max-width:380px;width:100%;color:#e8eefc}
@@ -114,10 +120,41 @@
     pc.textContent = `${it.pct >= 0 ? "+" : ""}${new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(it.pct)}%`;
     pc.className = "cl-pct " + (it.pct >= 0 ? "up" : "down");
     it.el.querySelector(".cl-sell").disabled = !h;
+    updateTrend(it);
     if (it.dir) {
       pr.classList.remove("cl-u", "cl-d"); pr.classList.add(it.dir > 0 ? "cl-u" : "cl-d");
       clearTimeout(it.ft); it.ft = setTimeout(() => pr.classList.remove("cl-u", "cl-d"), 700);
     }
+  }
+
+  // Tendencia en 10 min, 1 h y 2 h: precio actual frente al cierre de la vela de 1 min de hace ese tiempo.
+  const PERIODS = [[600, "10 MIN"], [3600, "1 HORA"], [7200, "2 HORAS"]];
+  const pctFmt = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "always" });
+  function updateTrend(it) {
+    const el = it.el && it.el.querySelector(".cl-trend"); if (!el || !it.refs) return;
+    el.innerHTML = PERIODS.map(([sec, label]) => {
+      const ref = it.refs[sec];
+      if (!(ref > 0)) return `<div class="cl-t"><span class="cl-tl">${label}</span><b>—</b></div>`;
+      const ch = (it.last / ref - 1) * 100;
+      const dir = ch > 0 ? "up" : ch < 0 ? "down" : "";
+      const word = dir === "up" ? "▲ SUBIENDO" : dir === "down" ? "▼ BAJANDO" : "● ESTABLE";
+      return `<div class="cl-t ${dir}"><span class="cl-tl">${label}</span><b>${word}</b><small>${pctFmt.format(ch)}%</small></div>`;
+    }).join("");
+  }
+  async function loadTrends() {
+    if (!running) return;
+    await Promise.all(items.map(async (it) => {
+      try {
+        const res = await kget("/0/public/OHLC?pair=" + it.pair + "&interval=1");
+        const key = Object.keys(res).find((k) => k !== "last"); const rows = res[key] || [];
+        const now = Date.now() / 1000; it.refs = {};
+        for (const [sec] of PERIODS) {
+          let ref = null; for (const r of rows) { if (r[0] <= now - sec) ref = Number(r[4]); else break; }
+          it.refs[sec] = ref;
+        }
+        updateTrend(it);
+      } catch { /* se reintenta en 1 minuto */ }
+    }));
   }
 
   function buildRows() {
@@ -127,7 +164,7 @@
       const r = document.createElement("div");
       r.className = "cl-row";
       r.innerHTML = '<div class="cl-info"><b class="cl-name"></b><small class="cl-hold"></small></div><div class="cl-price"></div><div class="cl-pct"></div>' +
-        '<div class="cl-act"><button type="button" class="cl-buy">COMPRA</button><button type="button" class="cl-sell">VENDE</button></div>';
+        '<div class="cl-act"><button type="button" class="cl-buy">COMPRA</button><button type="button" class="cl-sell">VENDE</button></div><div class="cl-trend">Calculando tendencia…</div>';
       r.querySelector(".cl-buy").addEventListener("click", () => buyFlow(it));
       r.querySelector(".cl-sell").addEventListener("click", () => sellFlow(it));
       it.el = r; rowsEl.appendChild(r); updateRow(it);
@@ -182,7 +219,7 @@
       const top = selectTop(await filterAllowed(await pickTop()));
       const same = top.length === items.length && top.every((t) => items.some((i) => i.sym === t.sym));
       if (same) { top.forEach((t) => { const it = bySym.get(t.sym); it.open = t.open; }); return; }
-      items = top; buildRows(); connect();
+      items = top; buildRows(); connect(); loadTrends();
     } catch (e) { if (!items.length) { rowsEl.innerHTML = ""; say(`No se pudo cargar el mercado de Kraken: ${e.message || "error"}.`, true); setPill(false, "Sin datos"); } }
   }
 
@@ -265,7 +302,7 @@
     if (running) return;
     running = true; lastWs = 0; setPill(false, "Conectando…");
     refreshPick().then(loadBalances);
-    timers = [setInterval(refreshPick, 10 * 60e3), setInterval(pollFallback, 15e3), setInterval(() => { if (!document.hidden) loadBalances(); }, 30e3)];
+    timers = [setInterval(refreshPick, 10 * 60e3), setInterval(pollFallback, 15e3), setInterval(() => { if (!document.hidden) loadTrends(); }, 60e3), setInterval(() => { if (!document.hidden) loadBalances(); }, 30e3)];
   }
   function stop() {
     running = false; timers.forEach(clearInterval); timers = [];
