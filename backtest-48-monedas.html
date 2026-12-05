@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba 48 monedas · BOLSA WORLD</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:20px;background:#090d18;color:#e8edf7;font-family:system-ui,Roboto,sans-serif;line-height:1.45}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#91a0b8;font-size:13px;margin-bottom:16px}
+button{background:#e8bd5f;color:#1a1305;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:700;width:100%}
+button:disabled{opacity:.5}
+.card{background:#111827;border:1px solid #1b2538;border-radius:16px;padding:14px;margin-top:14px}
+.card h2{font-size:15px;margin:0 0 8px;color:#e8bd5f;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:#91a0b8;font-weight:600;font-size:11px;text-align:right;padding:4px 0;border-bottom:1px solid #1b2538}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 0;border-bottom:1px solid #1b2538;text-align:right;font-weight:700}
+td small{display:block;color:#91a0b8;font-weight:400;font-size:11px}
+tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
+.up{color:#3ddc97}.down{color:#ff6b6b}.note{color:#91a0b8;font-size:12px;margin-top:10px}
+#status{color:#91a0b8;font-size:13px;margin-top:10px;min-height:18px}
+</style></head><body>
+<h1>Prueba de las 48 monedas · 2 años</h1>
+<div class="sub">Las 48 monedas que vigila el bot, con ~2 años de velas diarias de Kraken. Compara la regla actual con comprar 5 € cada semana sin vender. Tarda cerca de un minuto. No opera ni cambia nada.</div>
+<button id="go">Ejecutar prueba</button>
+<div id="status"></div><div id="out"></div>
+<script>
+/* SIM_START */
+const FEE = 0.004, TARGET = 0.15, DIP = 0.20, COOLDOWN = 7, EUR = 5, DAYS = 700, WIN = 30;
+// Velas DIARIAS. Máximo = máximo móvil de 30 días. Espera de 7 días entre compras de la misma moneda.
+function simulate(candles, rule) {
+  const c = candles.map(x => Number(x[4])), h = candles.map(x => Number(x[2])), n = c.length, buys = [];
+  const start = Math.max(WIN, n - DAYS);
+  let lastBuy = -1e9, dipAt = -1e9; const open = [];
+  for (let i = start; i < n; i++) {
+    const p = c[i];
+    for (const pos of open.slice()) {
+      const net = p * (1 - FEE) * pos.qty - EUR;
+      if (net / EUR >= TARGET) { pos.sold = true; pos.net = net; open.splice(open.indexOf(pos), 1); }
+    }
+    let high = 0; for (let k = i - WIN + 1; k <= i; k++) high = Math.max(high, h[k]);
+    const dip = p <= high * (1 - DIP);
+    if (dip) dipAt = i;
+    let buy = false;
+    if (rule === "A") buy = dip;
+    else buy = (i - dipAt <= 3) && p <= high * 0.85 && p > c[i - 1] && p > c[i - 2];
+    if (buy && i - lastBuy >= COOLDOWN) {
+      const pos = { i, qty: (EUR * (1 - FEE)) / p, price: p, recent: i >= n - 365 }; buys.push(pos); open.push(pos); lastBuy = i;
+    }
+  }
+  const last = c[n - 1];
+  for (const pos of buys) if (!pos.sold) pos.net = last * (1 - FEE) * pos.qty - EUR;
+  return buys;
+}
+// Compra fija de EUR cada 7 días durante el año y se mantiene hasta hoy (sin vender nunca).
+function weekly(candles) {
+  const c = candles.map(x => Number(x[4])), n = c.length, start = Math.max(WIN, n - DAYS), last = c[n - 1], res = [];
+  for (let i = start; i < n; i += 7) res.push({ net: last * (1 - FEE) * ((EUR * (1 - FEE)) / c[i]) - EUR, recent: i >= n - 365 });
+  return res;
+}
+function sumry(buys) {
+  const sold = buys.filter(b => b.sold).length, net = buys.reduce((s, b) => s + b.net, 0);
+  const old = buys.filter(b => !b.recent), nw = buys.filter(b => b.recent);
+  return { n: buys.length, sold, open: buys.length - sold, net, inv: buys.length * EUR,
+    nOld: old.length, netOld: old.reduce((x, b) => x + b.net, 0), nNew: nw.length, netNew: nw.reduce((x, b) => x + b.net, 0) };
+}
+/* SIM_END */
+const PAIRS = ["XBTEUR","ETHEUR","SOLEUR","XRPEUR","ADAEUR","DOTEUR","LINKEUR","LTCEUR","XDGEUR","AVAXEUR","ATOMEUR","UNIEUR","XLMEUR","BCHEUR","TRXEUR","NEAREUR","ALGOEUR","FILEUR","AAVEEUR","ETCEUR","SUIEUR","APTEUR","ARBEUR","OPEUR","INJEUR","TONEUR","POLEUR","HBAREUR","LDOEUR","GRTEUR","MKREUR","SANDEUR","MANAEUR","CRVEUR","COMPEUR","SNXEUR","KSMEUR","EGLDEUR","FETEUR","RENDEREUR","IMXEUR","ENJEUR","AXSEUR","SEIEUR","TIAEUR","JUPEUR","ENAEUR","ONDOEUR"];
+const TESTED = new Set(["XBTEUR","ETHEUR","SOLEUR","XRPEUR","ADAEUR","DOTEUR","LINKEUR","AVAXEUR","LTCEUR","ATOMEUR","UNIEUR","HBAREUR","XDGEUR"]); // las 13 ya probadas antes
+const $ = id => document.getElementById(id);
+const eur = v => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, signDisplay: "always" }).format(v);
+const pct = (a, b) => (b ? (a >= 0 ? "+" : "") + new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(a / b * 100) + " %" : "—");
+const cls = v => v >= 0 ? "up" : "down";
+const name = p => p.replace("EUR", "").replace("XBT", "BTC").replace("XDG", "DOGE");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function load(pair, tries = 3) {
+  for (let t = 0; t < tries; t++) {
+    try {
+      const r = await fetch("https://api.kraken.com/0/public/OHLC?pair=" + pair + "&interval=1440");
+      const j = await r.json();
+      if (j.error && j.error.length) { if (/rate|limit|Too many/i.test(j.error[0]) && t < tries - 1) { await sleep(3000); continue; } throw new Error(j.error[0]); }
+      const k = Object.keys(j.result).find(x => x !== "last"); return j.result[k].slice(0, -1);
+    } catch (e) { if (t === tries - 1) throw e; await sleep(1500); }
+  }
+}
+const cell = s => `<td class="${cls(s.net)}">${eur(s.net)}<small>${pct(s.net, s.inv)} · ${s.n} compras</small></td>`;
+const z = () => ({ n: 0, net: 0, inv: 0 });
+const add = (t, s) => { t.n += s.n; t.net += s.net; t.inv += s.inv; };
+$("go").onclick = async () => {
+  $("go").disabled = true; $("out").innerHTML = ""; const rows = [], miss = [];
+  let i = 0;
+  for (const p of PAIRS) {
+    i++; $("status").textContent = `Descargando ${name(p)} (${i} de ${PAIRS.length})…`;
+    try {
+      const cs = await load(p);
+      if (cs.length < 90) { miss.push(name(p) + " (historia muy corta)"); continue; }
+      rows.push({ p, days: cs.length, a: sumry(simulate(cs, "A")), w: sumry(weekly(cs)) });
+    } catch (e) { miss.push(name(p)); }
+    await sleep(900);
+  }
+  $("status").textContent = `Listo: ${rows.length} de ${PAIRS.length} monedas analizadas.`;
+  rows.sort((x, y) => y.a.net - x.a.net);
+  const T = { all: { a: z(), w: z() }, old: { a: z(), w: z() }, nw: { a: z(), w: z() } };
+  for (const r of rows) for (const g of [T.all, TESTED.has(r.p) ? T.old : T.nw]) { add(g.a, r.a); add(g.w, r.w); }
+  const grp = (t, l, k) => `<tr><td>${l}<small>${k} monedas</small></td>${cell(t.a)}${cell(t.w)}</tr>`;
+  const nOld = rows.filter(r => TESTED.has(r.p)).length, nNew = rows.length - nOld;
+  const pos = rows.filter(r => r.a.net > 0).length;
+  const sumCard = `<div class="card"><h2>RESUMEN (5 € por compra)</h2><table>
+    <tr><th>Grupo</th><th>Regla actual</th><th>5 € cada semana, sin vender</th></tr>
+    ${grp(T.old, "Las 13 ya probadas", nOld)}${grp(T.nw, "Las otras", nNew)}<tr class="tot"><td>TODAS<small>${rows.length} monedas</small></td>${cell(T.all.a)}${cell(T.all.w)}</tr></table>
+    <div class="note">Con la regla actual ganan dinero ${pos} de ${rows.length} monedas.</div></div>`;
+  const body = rows.map(r => `<tr><td>${name(r.p)}<small>${r.days} días</small></td>${cell(r.a)}${cell(r.w)}</tr>`).join("");
+  $("out").innerHTML = sumCard + `<div class="card"><h2>POR MONEDA (de mejor a peor con la regla actual)</h2><table>
+    <tr><th>Moneda</th><th>Regla actual</th><th>5 € cada semana, sin vender</th></tr>${body}</table></div>` +
+    (miss.length ? `<div class="note">Sin datos o historia insuficiente: ${miss.join(", ")}.</div>` : "") +
+    `<div class="note">Aviso: simulación con ~2 años de velas diarias de Kraken. Las monedas con menos días de historia tienen menos compras y el dato pesa menos. Solo incluye monedas que existen hoy, lo que favorece a todas las reglas. El máximo es el de 30 días y las ventas se miran al cierre diario. Las compras abiertas cuentan a precio de hoy menos comisión (0,4 %). El pasado no garantiza el futuro. No es una recomendación de inversión.</div>`;
+  $("go").disabled = false;
+};
+</script></body></html>
