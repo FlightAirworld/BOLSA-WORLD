@@ -18,6 +18,35 @@ let recoveryMode = recoveryQuery.get("recovery") === "1" || recoveryHash.get("ty
 const signOutButton = $("signOut");
 const connection = $("connection");
 
+// ---- Bloqueo por intentos fallidos: 3 fallos = web bloqueada 24 horas (en este dispositivo) ----
+const LOCK_MS = 24 * 60 * 60 * 1000, MAX_FAILS = 3;
+const lockUntil = () => Number(localStorage.getItem("bw_lock_until") || 0);
+let lockTimer = null;
+function showLockScreen() {
+  let box = $("lockScreen");
+  if (!box) {
+    box = document.createElement("div"); box.id = "lockScreen";
+    box.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#090d18;color:#fff;font-family:inherit";
+    box.innerHTML = '<div style="font-size:56px">🔒</div><div style="font-size:28px;font-weight:800;color:#ff6b6b;letter-spacing:.04em">WEB BLOQUEADA 24 HORAS</div><div style="color:#91a0b8;font-size:15px">Demasiados intentos fallidos.</div><div id="lockLeft" style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums"></div>';
+    document.body.appendChild(box);
+  }
+  const tick = () => {
+    const left = lockUntil() - Date.now();
+    if (left <= 0) { clearInterval(lockTimer); box.remove(); localStorage.removeItem("bw_lock_until"); localStorage.removeItem("bw_fails"); return; }
+    const h = Math.floor(left / 3.6e6), m = Math.floor(left % 3.6e6 / 6e4), sec = Math.floor(left % 6e4 / 1e3);
+    $("lockLeft").textContent = `Se desbloquea en ${h} h ${String(m).padStart(2, "0")} min ${String(sec).padStart(2, "0")} s`;
+  };
+  clearInterval(lockTimer); tick(); lockTimer = setInterval(tick, 1000);
+}
+function isLocked() { if (lockUntil() > Date.now()) { showLockScreen(); return true; } return false; }
+function registerFail() {
+  const n = Number(localStorage.getItem("bw_fails") || 0) + 1;
+  if (n >= MAX_FAILS) { localStorage.setItem("bw_lock_until", String(Date.now() + LOCK_MS)); localStorage.setItem("bw_fails", "0"); showLockScreen(); }
+  else { localStorage.setItem("bw_fails", String(n)); }
+  return MAX_FAILS - n;
+}
+isLocked();
+
 const sb = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
@@ -398,6 +427,7 @@ if (!sb) {
 } else {
   const forgotPasswordButton = $("forgotPassword");
   forgotPasswordButton?.addEventListener("click", async () => {
+    if (isLocked()) return;
     const email = $("loginEmail").value.trim().toLowerCase();
     if (email !== OWNER_EMAIL) {
       authMessage.textContent = "Introduce el correo autorizado de BOLSA-WORLD.";
@@ -459,6 +489,7 @@ if (!sb) {
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isLocked()) return;
     const button = loginForm.querySelector("button[type=submit]");
     button.disabled = true;
     authMessage.textContent = "Comprobando credenciales…";
@@ -469,8 +500,11 @@ if (!sb) {
       });
       if (error) throw error;
       await validateAndOpen(data.session);
+      localStorage.setItem("bw_fails", "0");
     } catch (error) {
-      showLogin(error.message || "No se pudo iniciar sesión.");
+      const network = /fetch|network|retryable/i.test(String(error?.name) + String(error?.message));
+      const left = network ? null : registerFail();
+      showLogin(network ? (error.message || "Error de conexión.") : (left > 0 ? `Correo o contraseña incorrectos. Te quedan ${left} intento${left === 1 ? "" : "s"}.` : "WEB BLOQUEADA 24 HORAS"));
     } finally {
       button.disabled = false;
     }
