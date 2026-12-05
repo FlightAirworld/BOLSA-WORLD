@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba como el bot real · BOLSA WORLD</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:20px;background:#090d18;color:#e8edf7;font-family:system-ui,Roboto,sans-serif;line-height:1.45}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#91a0b8;font-size:13px;margin-bottom:16px}
+button{background:#e8bd5f;color:#1a1305;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:700;width:100%}
+button:disabled{opacity:.5}
+.card{background:#111827;border:1px solid #1b2538;border-radius:16px;padding:14px;margin-top:14px}
+.card h2{font-size:15px;margin:0 0 8px;color:#e8bd5f;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:#91a0b8;font-weight:600;font-size:11px;text-align:right;padding:4px 0;border-bottom:1px solid #1b2538}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 0;border-bottom:1px solid #1b2538;text-align:right;font-weight:700}
+td small{display:block;color:#91a0b8;font-weight:400;font-size:11px}
+tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
+.up{color:#3ddc97}.down{color:#ff6b6b}.note{color:#91a0b8;font-size:12px;margin-top:10px}
+#status{color:#91a0b8;font-size:13px;margin-top:10px;min-height:18px}
+</style></head><body>
+<h1>Prueba como el bot real</h1>
+<div class="sub">Imita al bot: todas las monedas con par en euros y volumen diario ≥ 500.000 €, una compra de 5 € por moneda cada 30 días al caer un 20 % desde su máximo de 30 días, empezando por las de más volumen, con los topes de 20 € al día y 200 € al mes. Compara vender al +5 %, +10 % y +15 %. Usa ~2 años de velas diarias de Kraken. Tarda unos 2 o 3 minutos. No opera ni cambia nada.</div>
+<button id="go">Ejecutar prueba</button>
+<div id="status"></div><div id="out"></div>
+<script>
+/* SIM_START */
+const FEE = 0.004, DIP = 0.20, COOLDOWN = 30, EUR = 5, DAYS = 700, WIN = 30;
+const MAXDAY = 20, MAXMONTH = 200, MINVOL = 500000, TARGETS = [0.05, 0.10, 0.15];
+// coins: [{ name, vol, t:[días], c:[cierres], h:[máximos] }]. Un día = floor(timestamp/86400).
+function buildLots(coins, capped) {
+  coins.forEach(co => { co.idx = new Map(co.d.map((d, i) => [d, i])); co.hi = co.h.map((_, i) => i < WIN - 1 ? Infinity : Math.max(...co.h.slice(i - WIN + 1, i + 1))); co.last = -1e9; });
+  const lastDay = Math.max(...coins.map(co => co.d[co.d.length - 1])), firstDay = lastDay - DAYS + 1;
+  const order = coins.slice().sort((x, y) => y.vol - x.vol), lots = [];
+  let month = "", spentM = 0;
+  for (let d = firstDay; d <= lastDay; d++) {
+    const mk = new Date(d * 86400000).toISOString().slice(0, 7); if (mk !== month) { month = mk; spentM = 0; }
+    let spentD = 0;
+    for (const co of order) {
+      const i = co.idx.get(d); if (i === undefined || i < WIN - 1) continue;
+      const p = co.c[i];
+      if (!(p <= co.hi[i] * (1 - DIP) && d - co.last >= COOLDOWN)) continue;
+      if (capped && (spentD + EUR > MAXDAY || spentM + EUR > MAXMONTH)) continue;
+      spentD += EUR; spentM += EUR; co.last = d;
+      lots.push({ co, i, qty: (EUR * (1 - FEE)) / p });
+    }
+  }
+  return lots;
+}
+function evaluate(lots, target) {
+  let sold = 0, open = 0, real = 0, unreal = 0, daysSum = 0;
+  for (const L of lots) {
+    const c = L.co.c; let done = false;
+    for (let k = L.i + 1; k < c.length; k++) {
+      const net = c[k] * (1 - FEE) * L.qty - EUR;
+      if (net / EUR >= target) { sold++; real += net; daysSum += L.co.d[k] - L.co.d[L.i]; done = true; break; }
+    }
+    if (!done) { open++; unreal += c[c.length - 1] * (1 - FEE) * L.qty - EUR; }
+  }
+  return { n: lots.length, sold, open, real, unreal, days: sold ? daysSum / sold : 0 };
+}
+/* SIM_END */
+const $ = id => document.getElementById(id);
+const eur = v => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, signDisplay: "always" }).format(v);
+const num = (v, d = 0) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: d }).format(v);
+const cls = v => v >= 0 ? "up" : "down";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const STABLE = /^(USDT|USDC|DAI|PYUSD|TUSD|USDG|RLUSD|USDQ|USDD|EURT|EURC|EURQ|EURR|EURCV|EUROP|AUD|GBP|USD|EUR|CAD|CHF|JPY|PAXG|XAUT)$/;
+async function api(path, tries = 3) {
+  for (let t = 0; t < tries; t++) {
+    try {
+      const r = await fetch("https://api.kraken.com/0/public/" + path); const j = await r.json();
+      if (j.error && j.error.length) { if (/rate|limit|Too many/i.test(j.error[0]) && t < tries - 1) { await sleep(3000); continue; } throw new Error(j.error[0]); }
+      return j.result;
+    } catch (e) { if (t === tries - 1) throw e; await sleep(1500); }
+  }
+}
+$("go").onclick = async () => {
+  $("go").disabled = true; $("out").innerHTML = "";
+  try {
+    $("status").textContent = "Buscando las monedas con par en euros…";
+    const ap = await api("AssetPairs");
+    const pairs = Object.entries(ap).filter(([k, v]) => v.quote === "ZEUR" && v.status === "online" && v.wsname && !k.includes(".")).map(([k, v]) => ({ key: k, alt: v.altname, base: v.wsname.split("/")[0] }))
+      .filter(p => !STABLE.test(p.base) && !/[A-Z]x$/.test(p.base));
+    $("status").textContent = `Mirando el volumen de ${pairs.length} pares…`;
+    const vol = {};
+    for (let i = 0; i < pairs.length; i += 40) {
+      const chunk = pairs.slice(i, i + 40), tk = await api("Ticker?pair=" + chunk.map(p => p.key).join(","));
+      for (const p of chunk) { const t = tk[p.key]; if (t) vol[p.key] = Number(t.v[1]) * Number(t.p[1]); }
+      await sleep(1100);
+    }
+    const liquid = pairs.filter(p => (vol[p.key] || 0) >= MINVOL).sort((x, y) => vol[y.key] - vol[x.key]);
+    const coins = [], miss = [];
+    let i = 0;
+    for (const p of liquid) {
+      i++; $("status").textContent = `Descargando ${p.base} (${i} de ${liquid.length})…`;
+      try {
+        const res = await api("OHLC?pair=" + p.key + "&interval=1440"), k = Object.keys(res).find(x => x !== "last"), cs = res[k].slice(0, -1);
+        if (cs.length < 90) { miss.push(p.base); continue; }
+        coins.push({ name: p.base, vol: vol[p.key], d: cs.map(x => Math.floor(x[0] / 86400)), c: cs.map(x => Number(x[4])), h: cs.map(x => Number(x[2])) });
+      } catch (e) { miss.push(p.base); }
+      await sleep(1100);
+    }
+    $("status").textContent = `Listo: ${coins.length} monedas analizadas, ~2 años de velas diarias.`;
+    const card = (title, lots) => {
+      const rows = TARGETS.map(tg => { const s = evaluate(lots, tg), tot = s.real + s.unreal;
+        return `<tr${tg === 0.15 ? ' class="tot"' : ""}><td>+${num(tg * 100)} %${tg === 0.15 ? "<small>actual</small>" : ""}</td>
+        <td>${num(s.n)}</td><td>${num(s.n ? s.sold / s.n * 100 : 0)} %<small>${num(s.days)} días</small></td>
+        <td class="${cls(s.real)}">${eur(s.real)}</td><td class="${cls(s.unreal)}">${eur(s.unreal)}</td>
+        <td class="${cls(tot)}">${eur(tot)}<small>${num(tot / (s.n * EUR || 1) * 100, 1)} %</small></td></tr>`; }).join("");
+      return `<div class="card"><h2>${title}</h2><table><tr><th>Vender al</th><th>Compras</th><th>Vendidas</th><th>Ventas cerradas</th><th>Abiertas</th><th>Total</th></tr>${rows}</table></div>`;
+    };
+    $("out").innerHTML = card("COMO EL BOT REAL (topes 20 €/día y 200 €/mes)", buildLots(coins, true)) + card("SIN TOPES (todas las compras posibles)", buildLots(coins, false)) +
+      `<div class="note">${coins.length} monedas con par en euros y volumen diario ≥ 500.000 € (según el volumen de hoy). ${miss.length ? "Sin datos suficientes: " + miss.join(", ") + "." : ""}</div>
+      <div class="note">Aviso: simulación con ~2 años de velas diarias de Kraken. Usa el volumen de hoy para elegir y ordenar las monedas, y solo incluye monedas que existen hoy, lo que favorece al resultado. Las ventas se miran al cierre diario y el beneficio es neto de comisiones (0,4 % por operación). El bot real puede diferir en horas de ejecución y saldo disponible. El pasado no garantiza el futuro. No es una recomendación de inversión.</div>`;
+  } catch (e) { $("status").textContent = "Error: " + e.message; }
+  $("go").disabled = false;
+};
+</script></body></html>
