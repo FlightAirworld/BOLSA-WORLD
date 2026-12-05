@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba de venta · BOLSA WORLD</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:20px;background:#090d18;color:#e8edf7;font-family:system-ui,Roboto,sans-serif;line-height:1.45}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#91a0b8;font-size:13px;margin-bottom:16px}
+button{background:#e8bd5f;color:#1a1305;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:700;width:100%}
+button:disabled{opacity:.5}
+.card{background:#111827;border:1px solid #1b2538;border-radius:16px;padding:14px;margin-top:14px}
+.card h2{font-size:15px;margin:0 0 8px;color:#e8bd5f;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:#91a0b8;font-weight:600;font-size:11px;text-align:right;padding:4px 0;border-bottom:1px solid #1b2538}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 0;border-bottom:1px solid #1b2538;text-align:right;font-weight:700}
+td small{display:block;color:#91a0b8;font-weight:400;font-size:11px}
+tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
+.up{color:#3ddc97}.down{color:#ff6b6b}.note{color:#91a0b8;font-size:12px;margin-top:10px}
+#status{color:#91a0b8;font-size:13px;margin-top:10px;min-height:18px}
+</style></head><body>
+<h1>Prueba del objetivo de venta</h1>
+<div class="sub">Misma regla de compra (caída del 20 %) pero vendiendo al +5 %, +8 %, +10 %, +15 % o +20 %, con las 48 monedas del bot y ~2 años de velas diarias de Kraken. Tarda cerca de un minuto. No opera ni cambia nada.</div>
+<button id="go">Ejecutar prueba</button>
+<div id="status"></div><div id="out"></div>
+<script>
+/* SIM_START */
+const FEE = 0.004, DIP = 0.20, COOLDOWN = 7, EUR = 5, DAYS = 700, WIN = 30;
+const TARGETS = [0.05, 0.08, 0.10, 0.15, 0.20];
+// Compra: caída del 20 % sobre el máximo de 30 días (velas diarias), espera de 7 días por moneda.
+// Venta: cuando el beneficio NETO (tras comisiones de compra y venta) llega al objetivo.
+function simulate(candles, target) {
+  const c = candles.map(x => Number(x[4])), h = candles.map(x => Number(x[2])), n = c.length, buys = [];
+  const start = Math.max(WIN, n - DAYS);
+  let lastBuy = -1e9; const open = [];
+  for (let i = start; i < n; i++) {
+    const p = c[i];
+    for (const pos of open.slice()) {
+      const net = p * (1 - FEE) * pos.qty - EUR;
+      if (net / EUR >= target) { pos.sold = true; pos.days = i - pos.i; pos.net = net; open.splice(open.indexOf(pos), 1); }
+    }
+    let high = 0; for (let k = i - WIN + 1; k <= i; k++) high = Math.max(high, h[k]);
+    if (p <= high * (1 - DIP) && i - lastBuy >= COOLDOWN) {
+      const pos = { i, qty: (EUR * (1 - FEE)) / p }; buys.push(pos); open.push(pos); lastBuy = i;
+    }
+  }
+  const last = c[n - 1];
+  for (const pos of buys) if (!pos.sold) pos.net = last * (1 - FEE) * pos.qty - EUR;
+  return buys;
+}
+function sumry(buys) {
+  const sold = buys.filter(b => b.sold), op = buys.filter(b => !b.sold), sm = a => a.reduce((x, b) => x + b.net, 0);
+  return { n: buys.length, sold: sold.length, open: op.length, real: sm(sold), unreal: sm(op), days: sold.length ? sold.reduce((x, b) => x + b.days, 0) / sold.length : 0, daysSum: sold.reduce((x, b) => x + b.days, 0) };
+}
+/* SIM_END */
+const PAIRS = ["XBTEUR","ETHEUR","SOLEUR","XRPEUR","ADAEUR","DOTEUR","LINKEUR","LTCEUR","XDGEUR","AVAXEUR","ATOMEUR","UNIEUR","XLMEUR","BCHEUR","TRXEUR","NEAREUR","ALGOEUR","FILEUR","AAVEEUR","ETCEUR","SUIEUR","APTEUR","ARBEUR","OPEUR","INJEUR","TONEUR","POLEUR","HBAREUR","LDOEUR","GRTEUR","MKREUR","SANDEUR","MANAEUR","CRVEUR","COMPEUR","SNXEUR","KSMEUR","EGLDEUR","FETEUR","RENDEREUR","IMXEUR","ENJEUR","AXSEUR","SEIEUR","TIAEUR","JUPEUR","ENAEUR","ONDOEUR"];
+const $ = id => document.getElementById(id);
+const eur = v => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, signDisplay: "always" }).format(v);
+const num = (v, d = 0) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: d }).format(v);
+const cls = v => v >= 0 ? "up" : "down";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function load(pair, tries = 3) {
+  for (let t = 0; t < tries; t++) {
+    try {
+      const r = await fetch("https://api.kraken.com/0/public/OHLC?pair=" + pair + "&interval=1440");
+      const j = await r.json();
+      if (j.error && j.error.length) { if (/rate|limit|Too many/i.test(j.error[0]) && t < tries - 1) { await sleep(3000); continue; } throw new Error(j.error[0]); }
+      const k = Object.keys(j.result).find(x => x !== "last"); return j.result[k].slice(0, -1);
+    } catch (e) { if (t === tries - 1) throw e; await sleep(1500); }
+  }
+}
+$("go").onclick = async () => {
+  $("go").disabled = true; $("out").innerHTML = "";
+  const T = TARGETS.map(() => ({ n: 0, sold: 0, open: 0, real: 0, unreal: 0, daysSum: 0 })); let ok = 0, i = 0; const miss = [];
+  for (const p of PAIRS) {
+    i++; $("status").textContent = `Descargando ${p.replace("EUR", "")} (${i} de ${PAIRS.length})…`;
+    try {
+      const cs = await load(p);
+      if (cs.length < 90) { miss.push(p.replace("EUR", "")); continue; }
+      TARGETS.forEach((tg, k) => { const s = sumry(simulate(cs, tg)); for (const f of ["n", "sold", "open", "real", "unreal", "daysSum"]) T[k][f] += s[f]; });
+      ok++;
+    } catch (e) { miss.push(p.replace("EUR", "")); }
+    await sleep(900);
+  }
+  $("status").textContent = `Listo: ${ok} monedas analizadas, ~2 años de velas diarias.`;
+  const rows = TARGETS.map((tg, k) => { const t = T[k], tot = t.real + t.unreal, inv = t.n * EUR;
+    return `<tr${tg === 0.15 ? ' class="tot"' : ""}><td>+${num(tg * 100)} %${tg === 0.15 ? "<small>actual</small>" : ""}</td>
+      <td>${num(t.sold)}<small>de ${num(t.n)} (${num(t.n ? t.sold / t.n * 100 : 0)} %)</small></td>
+      <td>${t.sold ? num(t.daysSum / t.sold) + " d" : "—"}</td>
+      <td class="${cls(t.real)}">${eur(t.real)}</td><td class="${cls(t.unreal)}">${eur(t.unreal)}</td>
+      <td class="${cls(tot)}">${eur(tot)}<small>${num(tot / (inv || 1) * 100, 1)} %</small></td></tr>`; }).join("");
+  $("out").innerHTML = `<div class="card"><h2>OBJETIVO DE VENTA (5 € por compra, ${ok} monedas)</h2><table>
+    <tr><th>Vender al</th><th>Vendidas</th><th>Tiempo medio</th><th>Ventas cerradas</th><th>Abiertas (en papel)</th><th>Total</th></tr>${rows}</table></div>` +
+    (miss.length ? `<div class="note">Sin datos o historia insuficiente: ${miss.join(", ")}.</div>` : "") +
+    `<div class="note">Aviso: simulación con ~2 años de velas diarias de Kraken. Las ventas se miran al cierre diario y el beneficio es neto de comisiones (0,4 % por operación). Solo incluye monedas que existen hoy, lo que favorece a todas las opciones. Vender antes asegura menos ganancia por operación, pero libera el dinero antes. El pasado no garantiza el futuro. No es una recomendación de inversión.</div>`;
+  $("go").disabled = false;
+};
+</script></body></html>
