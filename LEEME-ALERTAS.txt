@@ -1,0 +1,25 @@
+BOLSA-WORLD · Alerta de pérdida y transferencia de ganancias
+
+YA HECHO EN SUPABASE (proyecto BOLSA-WORLD)
+- Migración aplicada: columnas loss_alert_pct / loss_alert_step_pct, tablas kraken_loss_alerts y kraken_transfers.
+- Función kraken-loss-alert desplegada + cron cada 15 minutos. Avisa por Telegram si una moneda cae 15 % (cambiable en la web) bajo tu precio medio, y otra vez cada 10 % extra. Solo avisa, no vende.
+- Función kraken-withdraw desplegada. NO mueve dinero hasta que hagas lo de abajo.
+
+PARA SUBIR A GITHUB (Render lo publica solo)
+- index.html (reemplaza), analisis.js (nuevo), transferencia.js (nuevo).
+
+ACTIVAR LA TRANSFERENCIA A TRADE REPUBLIC (solo tú puedes hacerlo)
+1. En Kraken: Fondos > Retirar > EUR > añadir cuenta bancaria con el IBAN de tu cuenta de Trade Republic. Ponle un nombre (ej. "TradeRepublic"). El titular debe ser el mismo que en Kraken. Kraken te pedirá verificarla.
+2. En Kraken: Configuración > API > crear una clave NUEVA solo para retiradas (distinta de la del bot) con permisos "Query Funds" y "Withdraw Funds". Si puedes, limítala a tu IP/ajusta la lista de destinos permitidos.
+3. En Supabase > Edge Functions > Secrets añade:
+   KRAKEN_WITHDRAW_KEY      = la clave API nueva
+   KRAKEN_WITHDRAW_SECRET   = su secreto
+   KRAKEN_WITHDRAW_METHOD   = el nombre exacto que le pusiste a la cuenta (ej. TradeRepublic)
+   (opcional) WITHDRAW_MAX_EUR = máximo por transferencia (200 por defecto), WITHDRAW_MIN_EUR (5 por defecto)
+4. Recarga la web: el botón «Transferencia» se activa si hay ganancia disponible. Pide importe y una segunda confirmación.
+
+LÍMITES DE SEGURIDAD
+- Solo transfiere ganancias realizadas netas (ventas cerradas − pérdidas − comisión estimada) menos lo ya transferido; nunca el capital.
+- Solo al destino fijado en KRAKEN_WITHDRAW_METHOD; no hay forma de elegir otro desde la web.
+- Solo el propietario con sesión iniciada; nunca por cron. Cada intento queda registrado en kraken_transfers y avisa por Telegram.
+- El bot de compra sigue sin poder retirar (usa otra clave).

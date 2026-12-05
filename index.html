@@ -68,6 +68,32 @@
 <div class="table-wrap"><table><thead><tr><th>MOTIVO DE DESCARTE</th><th>VECES</th></tr></thead><tbody id="sumReasons"><tr><td colspan="2" class="muted">Cargando…</td></tr></tbody></table></div>
 <div class="table-wrap"><table><thead><tr><th>EJECUCIÓN</th><th>ESTADO</th><th>EN CAÍDA</th><th>COMPRAS</th><th>VENTAS</th><th>DESCARTADAS</th></tr></thead><tbody id="sumRuns"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
 <p class="tiny muted">Informe de cada ejecución horaria del bot (minuto 5 de cada hora). Telegram envía este mismo resumen cada día a las 22:00.</p></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">ANÁLISIS · KRAKEN</p><h2>Qué te funciona</h2></div><span id="anPill" class="pill pending">Calculando…</span></div>
+<div class="summary-grid">
+<div class="summary-card"><small>TASA DE ACIERTOS</small><b id="anRate">—</b><span id="anRateSub" class="tiny muted"></span></div>
+<div class="summary-card"><small>GANANCIA MEDIA POR VENTA</small><b id="anAvgWin">—</b><span class="tiny muted">Solo ventas con ganancia</span></div>
+<div class="summary-card"><small>PÉRDIDA MEDIA POR VENTA</small><b id="anAvgLoss">—</b><span class="tiny muted">Solo ventas con pérdida</span></div>
+<div class="summary-card"><small>COMISIONES (ESTIMADAS)</small><b id="anFees">—</b><span id="anFeesSub" class="tiny muted"></span><span class="tiny muted">Equivalen a <b id="anFeesShare">—</b> de las ganancias brutas</span></div>
+</div>
+<div class="section-head" style="margin-top:26px"><div><h2 style="font-size:20px">Resultado por moneda</h2></div><span id="anBest" class="pill">—</span></div>
+<div class="table-wrap"><table><thead><tr><th>MONEDA</th><th>VENTAS</th><th>INVERTIDO</th><th>REALIZADO</th><th>LATENTE</th><th>TOTAL</th></tr></thead><tbody id="anPairRows"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Ordenado de la que más da a la que más pierde. Realizado = ventas cerradas; latente = compras aún abiertas a precio actual.</p>
+<div class="section-head" style="margin-top:26px"><div><h2 style="font-size:20px">Ganancias por mes</h2></div></div>
+<div class="chart-box"><canvas id="anMonthChart" aria-label="Resultado realizado por mes"></canvas></div><p id="anMonthInfo" class="tiny muted"></p>
+</section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">ANÁLISIS · KRAKEN</p><h2>Informe para Hacienda</h2></div><div class="range-btns"><select id="anYear" class="secondary-button" aria-label="Año"></select><button id="anCsv" type="button">Descargar CSV</button></div></div>
+<div class="table-wrap"><table><thead><tr><th>COMPRA</th><th>VENTA</th><th>MONEDA</th><th>UNIDADES</th><th>COSTE</th><th>INGRESO</th><th>RESULTADO</th></tr></thead><tbody id="anTaxRows"><tr><td colspan="7" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Ventas del año con fecha de compra y de venta. Los importes usan una comisión estimada del 0,4 % (no la real de Kraken) y cada compra se empareja con su venta; es una ayuda para tu declaración, no un cálculo fiscal oficial. Contrástalo con el historial de Kraken o con un gestor.</p></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">AVISOS · TELEGRAM</p><h2>Alerta de pérdida</h2></div></div>
+<div class="login-card" style="max-width:none;padding:18px"><label for="lossPct" style="margin-top:0">Avisarme cuando una moneda caiga este % bajo mi precio medio de compra (0 = sin avisos)</label>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="lossPct" type="number" min="0" max="90" step="1" value="15" style="max-width:120px"><button id="lossSave" class="secondary-button" type="button">Guardar</button></div>
+<p id="lossInfo" class="tiny muted">Cargando…</p></div></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">GANANCIAS</p><h2>Transferencia a Trade Republic</h2></div><span id="trPill" class="pill pending">Comprobando…</span></div>
+<div class="summary-grid"><div class="summary-card"><small>GANANCIA NETA REALIZADA</small><b id="trProfit">—</b></div><div class="summary-card"><small>YA TRANSFERIDO</small><b id="trSent">—</b></div><div class="summary-card"><small>DISPONIBLE PARA TRANSFERIR</small><b id="trAvail">—</b></div></div>
+<button id="trBtn" class="primary-button" type="button" disabled style="max-width:320px">Transferencia</button>
+<p id="trInfo" class="tiny muted"></p>
+<div class="table-wrap"><table><thead><tr><th>FECHA</th><th>IMPORTE</th><th>ESTADO</th><th>NOTA</th></tr></thead><tbody id="trRows"><tr><td colspan="4" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Solo se pueden transferir ganancias ya realizadas (ventas cerradas, netas de pérdidas y comisión estimada), nunca el capital invertido. El destino es la cuenta bancaria que guardaste en Kraken.</p></section>
 <section class="telegram-section" id="telegram"><div class="section-head"><div><p class="eyebrow">SEGUIMIENTO · TELEGRAM</p><h2>Registros de Telegram</h2></div><span class="pill">Se conserva</span></div>
 <p class="muted telegram-help">Se mantienen tus registros introducidos mediante los comandos <code>/compre</code> y <code>/vendi</code>. Esta sección es independiente de las conexiones de trading y no ejecuta órdenes.</p>
 <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>UNIDADES</th><th>PRECIO COMPRA</th><th>PRECIO ACTUAL</th><th>RESULTADO</th><th>ESTADO</th><th>FECHA</th></tr></thead><tbody id="telegramRows"><tr><td colspan="7" class="muted">Cargando registros de Telegram…</td></tr></tbody></table></div>
@@ -83,5 +109,7 @@
 <script src="app.js?v=13"></script>
   <script src="crypto-live.js?v=7"></script>
   <script src="ganancias.js?v=1"></script>
+  <script src="analisis.js?v=1"></script>
+  <script src="transferencia.js?v=1"></script>
   <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
 </body></html>
