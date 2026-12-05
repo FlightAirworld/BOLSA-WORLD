@@ -297,12 +297,15 @@ function renderPnl() {
     return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>
       <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
-      <td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}"${l.sold ? " disabled" : ""}>VENDE</button></td></tr>` };
+      ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
-  // Mayor ganancia arriba y mayores pérdidas abajo; sin precio ("—") al principio. Se reordena solo en cada actualización.
-  rowItems.sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
-  const rows = rowItems.map(r => r.html);
-  $("pnlRows").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="9" class="muted">Todavía no hay compras registradas.</td></tr>';
+  // Abiertas: mayor ganancia arriba y mayores pérdidas abajo; sin precio ("—") al principio. Vendidas: en una tabla aparte, la más reciente primero.
+  const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
+  const soldItems = rowItems.filter(r => r.sold).sort((x, y) => y.at - x.at);
+  $("pnlRows").innerHTML = openItems.length ? openItems.map(r => r.html).join("")
+    : `<tr><td colspan="9" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
+  const soldBody = $("pnlSoldRows");
+  if (soldBody) soldBody.innerHTML = soldItems.length ? soldItems.map(r => r.html).join("") : '<tr><td colspan="9" class="muted">Todavía no hay ventas cerradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
   $("pnlGainSub").textContent = `${nSold} venta${nSold === 1 ? "" : "s"} cerrada${nSold === 1 ? "" : "s"}`;
   const lo = $("pnlLoss"); lo.textContent = money(loss); lo.className = loss > 0 ? "down" : "up";

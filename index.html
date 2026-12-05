@@ -54,6 +54,9 @@
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Resultado por compra</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>RESULTADO</th><th>ACCIÓN</th></tr></thead><tbody id="pnlRows"><tr><td colspan="9" class="muted">Cargando…</td></tr></tbody></table></div>
 <p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.</p></section>
+<section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ventas cerradas</h2></div></div>
+<div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>RESULTADO</th><th>ACCIÓN</th></tr></thead><tbody id="pnlSoldRows"><tr><td colspan="9" class="muted">Cargando…</td></tr></tbody></table></div>
+<p class="tiny muted">Compras ya vendidas, con su resultado real. Cuentan en «Ganancia realizada» o «Pérdida realizada».</p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Saldos</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>ACTIVO</th><th>PRECIO</th><th>HOY</th><th>VALOR</th></tr></thead><tbody id="krakenRows"><tr><td colspan="4" class="muted">Cargando…</td></tr></tbody></table></div><p id="krakenLive" class="tiny muted"></p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">KRAKEN</p><h2>Compra automática</h2></div><span id="abPill" class="pill pending">Comprobando…</span></div>
@@ -77,7 +80,7 @@
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
   <script src="crypto-live.js?v=7"></script>
   <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
 </body></html>
