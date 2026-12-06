@@ -38,6 +38,7 @@
 
   // ---------- Transferencia ----------
   let quote = null;
+  const feeOf = () => (quote && Number(quote.fee_eur) > 0 ? Number(quote.fee_eur) : 1); // SEPA: 1 € por retirada si Kraken no informa otra
   async function loadQuote() {
     const pill = el("trPill"), box = el("trInfo"), btn = el("trBtn");
     try {
@@ -57,20 +58,20 @@
       const max = quote.max_now || 0;
       btn.disabled = !(max >= quote.min_eur);
       box.textContent = max >= quote.min_eur
-        ? `Puedes transferir hasta ${eur(max)} ahora (límite por transferencia ${eur(quote.max_per_transfer)}; saldo en Kraken ${quote.balance_eur === null ? "—" : eur(quote.balance_eur)}${quote.fee_eur ? `; comisión ${eur(quote.fee_eur)}` : ""}).`
+        ? `Puedes transferir hasta ${eur(max)} ahora (límite por transferencia ${eur(quote.max_per_transfer)}; saldo en Kraken ${quote.balance_eur === null ? "—" : eur(quote.balance_eur)}; comisión de Kraken ${eur(feeOf())}).`
         : `Mínimo ${eur(quote.min_eur)}. Ahora mismo no hay ganancia suficiente disponible${quote.balance_error ? ` (${quote.balance_error})` : ""}.`;
     } catch (e) { pill.textContent = "Error"; pill.className = "pill pending"; box.textContent = String(e.message || e); btn.disabled = true; }
   }
   async function send() {
     if (!quote || !quote.configured) return;
     const max = quote.max_now || 0;
-    const ans = prompt(`¿Cuántos euros de ganancias quieres transferir a tu cuenta de Trade Republic?\nDisponible ahora: ${max.toFixed(2)} €`, max.toFixed(2));
+    const ans = prompt(`¿Cuántos euros de ganancias quieres transferir a tu cuenta de Trade Republic?\nDisponible ahora: ${max.toFixed(2)} €\nComisión de Kraken: ${feeOf().toFixed(2)} € (se descuenta del importe)`, max.toFixed(2));
     if (ans === null) return;
     const amount = Math.round(Number(String(ans).replace(",", ".")) * 100) / 100;
     if (!(amount >= quote.min_eur) || amount > max + 0.005) { alert(`Importe no válido. Mínimo ${quote.min_eur} €, máximo ${max.toFixed(2)} €.`); return; }
-    if (!confirm(`CONFIRMAR TRANSFERENCIA\n\n${amount.toFixed(2)} € de Kraken a tu cuenta bancaria guardada (Trade Republic).\nLas retiradas bancarias no se pueden cancelar desde aquí.\n\n¿Transferir ahora?`)) return;
+    if (!confirm(`CONFIRMAR TRANSFERENCIA\n\nImporte: ${amount.toFixed(2)} € de Kraken a tu cuenta bancaria guardada (Trade Republic).\nComisión de Kraken: ${feeOf().toFixed(2)} €\nTe llegarán aprox.: ${Math.max(0, amount - feeOf()).toFixed(2)} €\nLas retiradas bancarias no se pueden cancelar desde aquí.\n\n¿Transferir ahora?`)) return;
     const btn = el("trBtn"); btn.disabled = true; el("trInfo").textContent = "Enviando…";
-    try { const d = await call("send", { amount, confirm: "TRANSFERIR" }); el("trInfo").textContent = `Transferencia solicitada: ${eur(d.amount)}. Referencia ${d.refid || "—"}. Kraken la procesa en 1-2 días laborables.`; }
+    try { const d = await call("send", { amount, confirm: "TRANSFERIR" }); el("trInfo").textContent = `Transferencia solicitada: ${eur(d.amount)}. Referencia ${d.refid || "—"}. Kraken la procesa en 0-3 días laborables.`; }
     catch (e) { el("trInfo").textContent = `No se hizo la transferencia: ${e.message || e}`; }
     setTimeout(loadQuote, 1500);
   }
