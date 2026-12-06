@@ -63,3 +63,9 @@ td.asset small{font-weight:400}
 .sig-y i{background:#e7bd63;box-shadow:0 0 8px #e7bd6377}
 .sig-r i{background:#ff6b6b;box-shadow:0 0 6px #ff6b6b55}
 .sig-g{color:#3ddc97}.sig-y{color:#e7bd63}.sig-r{color:#ff8a8a}
+/* Aplicaciones del stop (columna APLICADO) */
+.hits{white-space:nowrap;text-align:center}
+.ball{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700;color:#0b1220}
+.ball-r{background:#ff6b6b;box-shadow:0 0 6px #ff6b6b55}
+.ball-y{background:#e7bd63;box-shadow:0 0 8px #e7bd6377}
+.ball-g{background:#3ddc97;box-shadow:0 0 8px #3ddc9799}

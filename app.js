@@ -293,6 +293,15 @@ function sellSignal(l, px) {
   const near = gap <= SIG_NEAR;
   return `<td class="sig ${near ? "sig-y" : "sig-r"}" title="${esc(`Objetivo ${eu(target)}. Precio actual ${eu(px)}.`)}"><i></i>Falta ${number(gap, 1)} %</td>`;
 }
+// Aplicaciones del stop (stop_hits del lote): 1 rojo, 2 amarillo, 3 verde (el bot vende). Sin aplicaciones: «—».
+const STOP_HITS_TO_SELL = 3; // igual que en la función kraken-autobuy
+function stopHitsCell(l) {
+  const n = Math.min(Math.max(Number(l.stop_hits) || 0, 0), STOP_HITS_TO_SELL);
+  if (n <= 0) return '<td class="hits" title="Sin aplicaciones del stop">—</td>';
+  const c = n >= 3 ? "g" : n === 2 ? "y" : "r";
+  const tip = n >= 3 ? "Stop aplicado 3/3: el bot vende en la próxima revisión." : `Stop aplicado ${n}/${STOP_HITS_TO_SELL}. Si el precio se recupera, vuelve a 0.`;
+  return `<td class="hits" title="${esc(tip)}"><span class="ball ball-${c}">${n}</span></td>`;
+}
 function renderPnl() {
   if (!botLots) return;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
@@ -305,7 +314,7 @@ function renderPnl() {
     const avgEntry = pairVol > 0 ? pairCost / pairVol : Number(l.price);
     const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100) / (1 - FEE);
     const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
-    let state, value = "—", res = null, sig = "";
+    let state, value = "—", res = null, sig = "", hits = "";
     if (l.sold) {
       value = vol * Number(l.sell_price) * (1 - FEE);
       res = value - cost; nSold++;
@@ -313,13 +322,13 @@ function renderPnl() {
       state = '<span class="pill">Vendida</span>';
     } else {
       const px = krakenPrices[String(l.pair).replace(/EUR$/, "")];
-      nOpen++; openCost += cost; sig = sellSignal(l, px);
+      nOpen++; openCost += cost; sig = sellSignal(l, px); hits = stopHitsCell(l);
       if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; } else noPrice++;
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
     return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
-      <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}
+      <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}${hits}
       <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
@@ -327,7 +336,7 @@ function renderPnl() {
   const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
   const soldItems = rowItems.filter(r => r.sold).sort((x, y) => y.at - x.at);
   $("pnlRows").innerHTML = openItems.length ? openItems.map(r => r.html).join("")
-    : `<tr><td colspan="10" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
+    : `<tr><td colspan="11" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
   const soldBody = $("pnlSoldRows");
   if (soldBody) soldBody.innerHTML = soldItems.length ? soldItems.map(r => r.html).join("") : '<tr><td colspan="9" class="muted">Todavía no hay ventas cerradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
