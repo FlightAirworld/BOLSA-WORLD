@@ -56,3 +56,10 @@ td.asset small{font-weight:400}
 .ra-buy{background:#12331f;color:#3ddc97;border-color:#1f6b43!important}
 .ra-sell{background:#3a1519;color:#ff6b6b;border-color:#7a2a31!important}
 .row-act button:disabled{opacity:.35;cursor:not-allowed}
+/* Señal de venta (Resultado por compra) */
+.sig{white-space:nowrap;font-size:12px}
+.sig i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:#6b7a99}
+.sig-g i{background:#3ddc97;box-shadow:0 0 8px #3ddc9799}
+.sig-y i{background:#e7bd63;box-shadow:0 0 8px #e7bd6377}
+.sig-r i{background:#ff6b6b;box-shadow:0 0 6px #ff6b6b55}
+.sig-g{color:#3ddc97}.sig-y{color:#e7bd63}.sig-r{color:#ff8a8a}

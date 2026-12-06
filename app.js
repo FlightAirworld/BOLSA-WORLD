@@ -194,6 +194,7 @@ async function loadAutobuy() {
     if (!cfg) { pill.textContent = "Sin configurar"; rows.innerHTML = '<tr><td colspan="5" class="muted">Ejecuta la migración SQL de kraken_autobuy.</td></tr>'; return; }
     abEnabled = !!cfg.enabled;
     abSellPct = Number(cfg.sell_pct) || 0;
+    abTrailPct = Number(cfg.trail_pct) || 0;
     const { data: lots, error: lotsErr } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip10", "dip20", "dip25", "dip30", "manual"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
     if (!lotsErr) { botLots = lots || []; renderPnl(); }
     pill.textContent = !abEnabled ? "Pausada" : "Activa";
@@ -267,8 +268,31 @@ const FEE = 0.004; // comisión estimada por operación (aprox.)
 let krakenPrices = {};   // activo -> precio en EUR (de kraken-portfolio)
 let botLots = null;      // compras del bot y manuales (kraken_autobuy_log)
 let abSellPct = 25;
+let abTrailPct = 0;     // stop dinámico de venta (trail_pct de la configuración del bot)
 const signed = (v) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
 const cls = (v) => (v >= 0 ? "up" : "down");
+// Señal de venta por compra abierta (misma lógica que el bot, lote a lote):
+//   verde    = ya superó el objetivo: el bot lo vigila y vende al bajar trail_pct % desde el máximo (o si vuelve al objetivo)
+//   amarillo = falta poco para el objetivo (SIG_NEAR % o menos)
+//   rojo     = todavía lejos del objetivo
+const SIG_NEAR = 3;
+function sellSignal(l, px) {
+  const cost = Number(l.eur), vol = Number(l.volume);
+  if (!(px > 0) || !(cost > 0) || !(vol > 0) || !(abSellPct > 0)) return '<td class="sig" title="Sin precio u objetivo">—</td>';
+  const target = (cost / vol) * (1 + abSellPct / 100) / (1 - FEE);
+  const peak = Number(l.peak_price) || 0;
+  const eu = (v) => `${number(v, v < 1 ? 6 : 4)} €`;
+  if (peak >= target || px >= target) {
+    const top = Math.max(peak, px);
+    const back = peak >= target && px < target;           // superó el objetivo y ha vuelto a él: el bot vende en la próxima revisión
+    const stopTxt = abTrailPct > 0 ? `Vende si baja a ${eu(top * (1 - abTrailPct / 100))} (−${abTrailPct} % desde el máximo ${eu(top)}) o si vuelve a ${eu(target)}.` : `Vende al llegar a ${eu(target)}.`;
+    const label = back || abTrailPct <= 0 ? "Venta inminente" : "En seguimiento";
+    return `<td class="sig sig-g" title="${esc(`Objetivo ${eu(target)} alcanzado. ${stopTxt} El bot revisa cada 5 minutos.`)}"><i></i>${label}</td>`;
+  }
+  const gap = (target / px - 1) * 100;
+  const near = gap <= SIG_NEAR;
+  return `<td class="sig ${near ? "sig-y" : "sig-r"}" title="${esc(`Objetivo ${eu(target)}. Precio actual ${eu(px)}.`)}"><i></i>Falta ${number(gap, 1)} %</td>`;
+}
 function renderPnl() {
   if (!botLots) return;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
@@ -281,7 +305,7 @@ function renderPnl() {
     const avgEntry = pairVol > 0 ? pairCost / pairVol : Number(l.price);
     const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100) / (1 - FEE);
     const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
-    let state, value = "—", res = null;
+    let state, value = "—", res = null, sig = "";
     if (l.sold) {
       value = vol * Number(l.sell_price) * (1 - FEE);
       res = value - cost; nSold++;
@@ -289,13 +313,13 @@ function renderPnl() {
       state = '<span class="pill">Vendida</span>';
     } else {
       const px = krakenPrices[String(l.pair).replace(/EUR$/, "")];
-      nOpen++; openCost += cost;
+      nOpen++; openCost += cost; sig = sellSignal(l, px);
       if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; } else noPrice++;
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
     return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
-      <td>${typeof value === "number" ? money(value) : "—"}</td>
+      <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}
       <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
@@ -303,7 +327,7 @@ function renderPnl() {
   const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
   const soldItems = rowItems.filter(r => r.sold).sort((x, y) => y.at - x.at);
   $("pnlRows").innerHTML = openItems.length ? openItems.map(r => r.html).join("")
-    : `<tr><td colspan="9" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
+    : `<tr><td colspan="10" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
   const soldBody = $("pnlSoldRows");
   if (soldBody) soldBody.innerHTML = soldItems.length ? soldItems.map(r => r.html).join("") : '<tr><td colspan="9" class="muted">Todavía no hay ventas cerradas.</td></tr>';
   const g = $("pnlGain"); g.textContent = money(gain); g.className = "up";
