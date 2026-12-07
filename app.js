@@ -306,10 +306,16 @@ function stopHitsCell(l) {
 const MM_KEY = "bw_minmax_v1";
 let minMax = {};
 try { minMax = JSON.parse(localStorage.getItem(MM_KEY) || "{}") || {}; } catch { minMax = {}; }
-function trackMinMax(id, res, cost) {
+function trackMinMax(l, res, cost, vol) {
+  const id = l.id;
   if (id == null || !Number.isFinite(res) || !(cost > 0)) return null;
   const k = String(id), m = minMax[k] || { max: res, min: res };
   let changed = !minMax[k];
+  // Valores guardados por el bot en Supabase (precio máx./mín.) convertidos a resultado, para que coincidan en todos los dispositivos.
+  const toRes = (p) => (Number(p) > 0 ? vol * Number(p) * (1 - FEE) - cost : null);
+  const dbMax = toRes(l.max_price), dbMin = toRes(l.min_price);
+  if (dbMax !== null && dbMax > m.max) { m.max = dbMax; changed = true; }
+  if (dbMin !== null && dbMin < m.min) { m.min = dbMin; changed = true; }
   if (res > m.max) { m.max = res; changed = true; }
   if (res < m.min) { m.min = res; changed = true; }
   minMax[k] = m;
@@ -338,7 +344,7 @@ function renderPnl() {
     } else {
       const px = krakenPrices[String(l.pair).replace(/EUR$/, "")];
       nOpen++; openCost += cost; sig = sellSignal(l, px); hits = stopHitsCell(l);
-      if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; mm = trackMinMax(l.id, res, cost); } else noPrice++;
+      if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; mm = trackMinMax(l, res, cost, vol); } else noPrice++;
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
