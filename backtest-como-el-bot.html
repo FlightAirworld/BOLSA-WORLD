@@ -20,7 +20,7 @@ tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
 #status{color:#91a0b8;font-size:13px;margin-top:10px;min-height:18px}
 </style></head><body>
 <h1>Prueba como el bot real</h1>
-<div class="sub">Réplica de la configuración real del bot (leída de Supabase): una compra por moneda al caer un 40 % desde su máximo de 30 días, bloqueo de 30 días, stop de compra del 3 %, venta por lote con stop dinámico del 3 %, topes de 20 €/día y 200 €/mes, volumen ≥ 200.000 € y sin comprar lo que no llega al mínimo de Kraken. Compara vender al +8, +10, +12, +15 (actual) y +20 %. Usa ~2 años de velas diarias de Kraken. Tarda unos 3 o 4 minutos. No opera ni cambia nada.</div>
+<div class="sub">Réplica de la configuración real del bot (−40 %, stop de compra 3 %, stop dinámico 3 %, topes 20 €/día y 200 €/mes, volumen ≥ 200.000 €). Prueba una regla de venta por tipo de moneda: se reparten en tres grupos según su volumen de hoy (fuertes, medianas, malas) y se compara cada objetivo por grupo y la regla 15/12/10 frente a la actual. Usa ~2 años de velas diarias de Kraken. Tarda unos 3 o 4 minutos. No opera ni cambia nada.</div>
 <label style="display:block;margin:0 0 10px;color:#91a0b8;font-size:13px">Importe por ciclo y moneda: <select id="eur" style="background:#111827;color:#e8edf7;border:1px solid #1b2538;border-radius:8px;padding:6px"><option value="5">5 €</option><option value="10">10 €</option><option value="20">20 €</option></select></label>
 <button id="go">Ejecutar prueba</button>
 <div id="status"></div><div id="out"></div>
@@ -45,10 +45,10 @@ function simulate(coins, o) { // o: { target, trail (0-1), buyTrail (0-1), dip (
     let spentD = 0; const cand = [];
     for (const co of order) {
       const i = co.idx.get(d); if (i === undefined || i < WIN - 1) continue;
-      const p = co.c[i], s = st.get(co);
+      const p = co.c[i], s = st.get(co), T = o.targetOf ? o.targetOf(co) : o.target;
       // 1) ventas por lote
       s.lots = s.lots.filter(L => {
-        const net = p * (1 - FEE) * L.qty - EUR, hit = net / EUR >= o.target; let sell = false;
+        const net = p * (1 - FEE) * L.qty - EUR, hit = net / EUR >= T; let sell = false;
         if (hit) { if (o.trail > 0) { L.peak = Math.max(L.peak, p); sell = p <= L.peak * (1 - o.trail); } else sell = true; }
         else if (o.trail > 0 && L.peak > 0) sell = true;
         if (sell) { sold++; real += net; daysSum += d - L.d0; return false; }
@@ -120,19 +120,27 @@ $("go").onclick = async () => {
       await sleep(1100);
     }
     $("status").textContent = `Listo: ${coins.length} monedas analizadas, ~2 años de velas diarias.`;
-    const card = (title, o) => {
-      const rows = TARGETS.map(tg => { const r = simulate(coins, { ...o, target: tg }), tot = r.real + r.unreal;
-        return `<tr${tg === 0.15 ? ' class="tot"' : ""}><td>+${num(tg * 100)} %${tg === 0.15 ? "<small>actual</small>" : ""}</td>
-        <td>${num(r.buys)}<small>${num(r.skippedMin)} sin mínimo</small></td><td>${num(r.sold)}<small>${num(r.days)} días</small></td>
-        <td class="${cls(r.real)}">${eur(r.real)}</td><td class="${cls(r.unreal)}">${eur(r.unreal)}<small>${num(r.open)} abiertos</small></td>
-        <td class="${cls(tot)}">${eur(tot)}<small>${num(tot / (r.invested || 1) * 100, 1)} % de ${eur(r.invested).replace("+", "")}</small></td></tr>`; }).join("");
-      return `<div class="card"><h2>${title}</h2><table><tr><th>Vender al</th><th>Compras</th><th>Vendidas</th><th>Ventas cerradas</th><th>Abiertas</th><th>Total</th></tr>${rows}</table></div>`;
-    };
+    const sorted = coins.slice().sort((x, y) => y.vol - x.vol), n3 = Math.ceil(sorted.length / 3);
+    sorted.forEach((co, k) => { co.grp = k < n3 ? 0 : k < 2 * n3 ? 1 : 2; });
+    const G = [sorted.filter(c => c.grp === 0), sorted.filter(c => c.grp === 1), sorted.filter(c => c.grp === 2)];
     const REAL = { dip: 0.40, buyTrail: 0.03, trail: 0.03 };
-    $("out").innerHTML = card(`BOT REAL (${EUR} € por compra · caída −40 % · stop de compra 3 % · stop dinámico 3 %)`, REAL) +
-      card("SIN STOP DINÁMICO (vende al llegar al objetivo)", { ...REAL, trail: 0 }) +
-      card("SIN STOP DE COMPRA (compra nada más caer)", { ...REAL, buyTrail: 0 }) +
-      card("CAÍDA −30 % (lo demás igual que el bot real)", { ...REAL, dip: 0.30 }) +
+    const cells = r => { const tot = r.real + r.unreal; return `<td>${num(r.buys)}</td><td>${num(r.sold)}<small>${num(r.days)} días</small></td>
+        <td class="${cls(r.real)}">${eur(r.real)}</td><td class="${cls(r.unreal)}">${eur(r.unreal)}<small>${num(r.open)} abiertos</small></td>
+        <td class="${cls(tot)}">${eur(tot)}<small>${num(tot / (r.invested || 1) * 100, 1)} % de ${eur(r.invested).replace("+", "")}</small></td>`; };
+    const head = first => `<tr><th>${first}</th><th>Compras</th><th>Vendidas</th><th>Ventas cerradas</th><th>Abiertas</th><th>Total</th></tr>`;
+    const byGroup = (title, list) => `<div class="card"><h2>${title}</h2><table>${head("Vender al")}${TARGETS.map(tg => `<tr${tg === 0.15 ? ' class="tot"' : ""}><td>+${num(tg * 100)} %</td>${cells(simulate(list, { ...REAL, target: tg }))}</tr>`).join("")}</table></div>`;
+    const RULES = [
+      ["Actual: todas al 15 %", () => 0.15],
+      ["Nueva: fuertes 15 · medianas 12 · malas 10", c => [0.15, 0.12, 0.10][c.grp]],
+      ["Todas al 12 %", () => 0.12],
+      ["Todas al 10 %", () => 0.10],
+      ["Fuertes 15 · medianas 15 · malas 10", c => [0.15, 0.15, 0.10][c.grp]],
+    ];
+    const rules = `<div class="card"><h2>REGLA NUEVA FRENTE A LA ACTUAL (${EUR} € por compra · bot real con ambos stops)</h2><table>${head("Regla")}${RULES.map(([name, f], k) => `<tr${k === 0 ? ' class="tot"' : ""}><td>${name}</td>${cells(simulate(coins, { ...REAL, targetOf: f }))}</tr>`).join("")}</table></div>`;
+    $("out").innerHTML = rules +
+      byGroup(`FUERTES · ${G[0].length} monedas de más volumen (${G[0].map(c => c.name).slice(0, 6).join(", ")}…)`, G[0]) +
+      byGroup(`MEDIANAS · ${G[1].length} monedas (${G[1].map(c => c.name).slice(0, 6).join(", ")}…)`, G[1]) +
+      byGroup(`MALAS · ${G[2].length} monedas de menos volumen (${G[2].map(c => c.name).slice(0, 6).join(", ")}…)`, G[2]) +
       `<div class="note">${coins.length} monedas con par en euros y volumen diario ≥ 200.000 € (según el volumen de hoy). ${miss.length ? "Sin datos suficientes: " + miss.join(", ") + "." : ""}</div>
       <div class="note">Aviso: simulación con ~2 años de velas diarias de Kraken. Usa el volumen de hoy para elegir y ordenar las monedas, y solo incluye monedas que existen hoy, lo que favorece al resultado. Las ventas se miran al cierre diario y el beneficio es neto de comisiones (0,4 % por operación). Los stops se evalúan con cierres diarios (el bot real mira más a menudo). El bot real puede diferir en horas de ejecución y saldo disponible. El pasado no garantiza el futuro. No es una recomendación de inversión.</div>`;
   } catch (e) { $("status").textContent = "Error: " + e.message; }
