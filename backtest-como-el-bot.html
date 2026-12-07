@@ -21,11 +21,12 @@ tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
 </style></head><body>
 <h1>Prueba como el bot real</h1>
 <div class="sub">Imita al bot: todas las monedas con par en euros y volumen diario ≥ 500.000 €, ciclos de 5 € por moneda en tramos 40/30/30 al caer −20, −25 y −30 % desde el máximo de 30 días (congelado al empezar el ciclo), venta de toda la posición al llegar al objetivo, con los topes de 20 € al día y 200 € al mes. Compara vender al +5, +8, +10, +15 y +20 %, el orden de compra (volumen frente a caída más profunda) y el filtro de lotes no vendibles. Usa ~2 años de velas diarias de Kraken. Tarda unos 2 o 3 minutos. No opera ni cambia nada.</div>
+<label style="display:block;margin:0 0 10px;color:#91a0b8;font-size:13px">Importe por ciclo y moneda: <select id="eur" style="background:#111827;color:#e8edf7;border:1px solid #1b2538;border-radius:8px;padding:6px"><option value="5">5 €</option><option value="10">10 €</option><option value="20">20 €</option></select></label>
 <button id="go">Ejecutar prueba</button>
 <div id="status"></div><div id="out"></div>
 <script>
 /* SIM_START */
-const FEE = 0.004, EUR = 5, DAYS = 700, WIN = 30;
+let EUR = 5; const FEE = 0.004, DAYS = 700, WIN = 30;
 const TIERS = [{ pct: 0.20, w: 0.40 }, { pct: 0.25, w: 0.30 }, { pct: 0.30, w: 0.30 }]; // presupuesto del ciclo: 5 € repartidos 40/30/30
 const MAXDAY = 20, MAXMONTH = 200, MINVOL = 500000, TARGETS = [0.05, 0.08, 0.10, 0.15, 0.20];
 // coins: [{ name, vol, minq, d:[días], c:[cierres], h:[máximos] }]. Un día = floor(timestamp/86400).
@@ -84,7 +85,7 @@ async function api(path, tries = 3) {
   }
 }
 $("go").onclick = async () => {
-  $("go").disabled = true; $("out").innerHTML = "";
+  $("go").disabled = true; $("out").innerHTML = ""; EUR = Number($("eur").value);
   try {
     $("status").textContent = "Buscando las monedas con par en euros…";
     const ap = await api("AssetPairs");
@@ -118,7 +119,7 @@ $("go").onclick = async () => {
         <td class="${cls(tot)}">${eur(tot)}<small>${num(tot / (r.invested || 1) * 100, 1)} % de ${eur(r.invested).replace("+", "")}</small></td></tr>`; }).join("");
       return `<div class="card"><h2>${title}</h2><table><tr><th>Vender al</th><th>Ciclos</th><th>Cerrados</th><th>Ventas cerradas</th><th>Abiertas</th><th>Total</th></tr>${rows}</table></div>`;
     };
-    $("out").innerHTML = card("COMO EL BOT ACTUAL (tramos −20/−25/−30 %, topes 20 €/día y 200 €/mes, más volumen primero)", { capped: true, mode: "vol", minFilter: false }) +
+    $("out").innerHTML = card(`COMO EL BOT ACTUAL (${EUR} € por ciclo, tramos −20/−25/−30 %, topes 20 €/día y 200 €/mes, más volumen primero)`, { capped: true, mode: "vol", minFilter: false }) +
       card("MISMOS TOPES, CAÍDAS MÁS PROFUNDAS PRIMERO", { capped: true, mode: "dip", minFilter: false }) +
       card("TOPES + CAÍDAS PROFUNDAS + SIN MONEDAS CON LOTE NO VENDIBLE", { capped: true, mode: "dip", minFilter: true }) +
       card("SIN TOPES (referencia)", { capped: false, mode: "vol", minFilter: false }) +
