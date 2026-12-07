@@ -20,14 +20,14 @@ tr.tot td{border-top:2px solid #e8bd5f;font-size:14px}
 #status{color:#91a0b8;font-size:13px;margin-top:10px;min-height:18px}
 </style></head><body>
 <h1>Prueba como el bot real</h1>
-<div class="sub">Réplica de la configuración real del bot (leída de Supabase): una compra por moneda al caer un 40 % desde su máximo de 30 días, bloqueo de 30 días, stop de compra del 3 %, venta por lote con stop dinámico del 3 %, topes de 20 €/día y 200 €/mes, volumen ≥ 200.000 € y sin comprar lo que no llega al mínimo de Kraken. Compara vender al +5, +8, +10, +15 (actual) y +20 %. Usa ~2 años de velas diarias de Kraken. Tarda unos 3 o 4 minutos. No opera ni cambia nada.</div>
+<div class="sub">Réplica de la configuración real del bot (leída de Supabase): una compra por moneda al caer un 40 % desde su máximo de 30 días, bloqueo de 30 días, stop de compra del 3 %, venta por lote con stop dinámico del 3 %, topes de 20 €/día y 200 €/mes, volumen ≥ 200.000 € y sin comprar lo que no llega al mínimo de Kraken. Compara vender al +8, +10, +12, +15 (actual) y +20 %. Usa ~2 años de velas diarias de Kraken. Tarda unos 3 o 4 minutos. No opera ni cambia nada.</div>
 <label style="display:block;margin:0 0 10px;color:#91a0b8;font-size:13px">Importe por ciclo y moneda: <select id="eur" style="background:#111827;color:#e8edf7;border:1px solid #1b2538;border-radius:8px;padding:6px"><option value="5">5 €</option><option value="10">10 €</option><option value="20">20 €</option></select></label>
 <button id="go">Ejecutar prueba</button>
 <div id="status"></div><div id="out"></div>
 <script>
 /* SIM_START */
 let EUR = 5; const FEE = 0.004, DAYS = 700, WIN = 30, COOLDOWN = 30, WATCH_DAYS = 3;
-const MAXDAY = 20, MAXMONTH = 200, MINVOL = 200000, TARGETS = [0.05, 0.08, 0.10, 0.15, 0.20];
+const MAXDAY = 20, MAXMONTH = 200, MINVOL = 200000, TARGETS = [0.08, 0.10, 0.12, 0.15, 0.20];
 // coins: [{ name, vol, minq, costmin, d:[días], c:[cierres], h:[máximos] }]. Un día = floor(timestamp/86400).
 // Réplica de kraken-autobuy (config real): UNA compra por moneda al caer `dip` desde el máximo de 30 días,
 // bloqueo de 30 días tras comprar, stop de compra (espera rebote de buyTrail desde el mínimo; la marca caduca a los 3 días),
@@ -133,7 +133,7 @@ $("go").onclick = async () => {
       card("SIN STOP DINÁMICO (vende al llegar al objetivo)", { ...REAL, trail: 0 }) +
       card("SIN STOP DE COMPRA (compra nada más caer)", { ...REAL, buyTrail: 0 }) +
       card("CAÍDA −30 % (lo demás igual que el bot real)", { ...REAL, dip: 0.30 }) +
-      `<div class="note">${coins.length} monedas con par en euros y volumen diario ≥ 500.000 € (según el volumen de hoy). ${miss.length ? "Sin datos suficientes: " + miss.join(", ") + "." : ""}</div>
+      `<div class="note">${coins.length} monedas con par en euros y volumen diario ≥ 200.000 € (según el volumen de hoy). ${miss.length ? "Sin datos suficientes: " + miss.join(", ") + "." : ""}</div>
       <div class="note">Aviso: simulación con ~2 años de velas diarias de Kraken. Usa el volumen de hoy para elegir y ordenar las monedas, y solo incluye monedas que existen hoy, lo que favorece al resultado. Las ventas se miran al cierre diario y el beneficio es neto de comisiones (0,4 % por operación). Los stops se evalúan con cierres diarios (el bot real mira más a menudo). El bot real puede diferir en horas de ejecución y saldo disponible. El pasado no garantiza el futuro. No es una recomendación de inversión.</div>`;
   } catch (e) { $("status").textContent = "Error: " + e.message; }
   $("go").disabled = false;
