@@ -302,6 +302,21 @@ function stopHitsCell(l) {
   const tip = n >= 3 ? "Stop aplicado 3/3: el bot vende en la próxima revisión." : `Stop aplicado ${n}/${STOP_HITS_TO_SELL}. Si el precio se recupera, vuelve a 0.`;
   return `<td class="hits" title="${esc(tip)}"><span class="ball ball-${c}">${n}</span></td>`;
 }
+// Máximo y mínimo alcanzados por cada compra abierta (resultado en € y %). Se guardan en el navegador por id de compra.
+const MM_KEY = "bw_minmax_v1";
+let minMax = {};
+try { minMax = JSON.parse(localStorage.getItem(MM_KEY) || "{}") || {}; } catch { minMax = {}; }
+function trackMinMax(id, res, cost) {
+  if (id == null || !Number.isFinite(res) || !(cost > 0)) return null;
+  const k = String(id), m = minMax[k] || { max: res, min: res };
+  let changed = !minMax[k];
+  if (res > m.max) { m.max = res; changed = true; }
+  if (res < m.min) { m.min = res; changed = true; }
+  minMax[k] = m;
+  if (changed) { try { localStorage.setItem(MM_KEY, JSON.stringify(minMax)); } catch { /* sin espacio */ } }
+  return m;
+}
+const mmPct = (v, cost) => `${v >= 0 ? "+" : "−"}${number(Math.abs(v / cost * 100), 1)} %`;
 function renderPnl() {
   if (!botLots) return;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
@@ -314,7 +329,7 @@ function renderPnl() {
     const avgEntry = pairVol > 0 ? pairCost / pairVol : Number(l.price);
     const target = (l.sold ? Number(l.price) : avgEntry) * (1 + abSellPct / 100) / (1 - FEE);
     const tgt = Number.isFinite(target) && abSellPct > 0 ? `${number(target, target < 1 ? 6 : 4)} €` : "—";
-    let state, value = "—", res = null, sig = "", hits = "";
+    let state, value = "—", res = null, sig = "", hits = "", mm = null;
     if (l.sold) {
       value = vol * Number(l.sell_price) * (1 - FEE);
       res = value - cost; nSold++;
@@ -323,13 +338,13 @@ function renderPnl() {
     } else {
       const px = krakenPrices[String(l.pair).replace(/EUR$/, "")];
       nOpen++; openCost += cost; sig = sellSignal(l, px); hits = stopHitsCell(l);
-      if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; } else noPrice++;
+      if (px > 0) { value = vol * px * (1 - FEE); res = value - cost; openPnl += res; mm = trackMinMax(l.id, res, cost); } else noPrice++;
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
     return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}${hits}
-      <td class="${res === null ? "" : cls(res)}">${res === null ? "—" : signed(res) + pct}</td>
+      <td class="${res === null ? "" : cls(res)}">${mm ? `<div class="mm-max" title="Máximo alcanzado">▲ ${signed(Math.max(mm.max, res))} (${mmPct(Math.max(mm.max, res), cost)})</div>` : ""}${res === null ? "—" : signed(res) + pct}${mm ? `<div class="mm-min" title="Mínimo alcanzado">▼ ${signed(Math.min(mm.min, res))} (${mmPct(Math.min(mm.min, res), cost)})</div>` : ""}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
   // Abiertas: mayor ganancia arriba y mayores pérdidas abajo; sin precio ("—") al principio. Vendidas: en una tabla aparte, la más reciente primero.
