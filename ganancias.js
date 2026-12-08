@@ -6,6 +6,26 @@
   if (typeof window.renderPnl !== "function") return;
   const original = window.renderPnl;
 
+  // Tarjeta «Ganancia realizada»: muestra lo ganado menos lo perdido.
+  function paintCard() {
+    if (typeof botLots === "undefined" || !Array.isArray(botLots)) return;
+    const el = document.getElementById("pnlGain"), sub = document.getElementById("pnlGainSub");
+    if (!el || !sub) return;
+    let gain = 0, loss = 0;
+    for (const l of botLots) {
+      if (!l.sold) continue;
+      const r = Number(l.volume) * Number(l.sell_price) * (1 - FEE) - Number(l.eur);
+      if (!Number.isFinite(r)) continue;
+      if (r >= 0) gain += r; else loss -= r;
+    }
+    const net = gain - loss;
+    const title = el.parentElement.querySelector("small");
+    if (title) title.textContent = "GANANCIA REALIZADA NETA";
+    el.textContent = signed(net);
+    el.className = cls(net);
+    sub.textContent = `${money(gain)} ganados − ${money(loss)} perdidos`;
+  }
+
   function paint() {
     if (typeof botLots === "undefined" || !Array.isArray(botLots)) return;
     const body = document.getElementById("pnlSoldRows");
@@ -41,7 +61,8 @@
 
   window.renderPnl = function () {
     original.apply(this, arguments);
+    try { paintCard(); } catch (e) { /* no rompe el panel */ }
     try { paint(); } catch (e) { /* no rompe el panel */ }
   };
-  try { paint(); } catch (e) { /* aún no hay datos */ }
+  try { paintCard(); paint(); } catch (e) { /* aún no hay datos */ }
 })();
