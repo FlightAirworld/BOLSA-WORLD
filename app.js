@@ -211,6 +211,13 @@ async function loadAutobuy() {
     pill.textContent = "No disponible"; rows.innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message || "error")}</td></tr>`;
   }
 }
+// Recarga solo la lista de compras (nuevas compras, número fijo, stop aplicado) sin tocar el resto del panel.
+async function refreshLots() {
+  try {
+    const { data: lots, error } = await sb.from("kraken_autobuy_log").select("*").in("rule", ["dca", "dip", "dip10", "dip20", "dip25", "dip30", "manual"]).eq("status", "ok").order("created_at", { ascending: false }).limit(1000);
+    if (!error && lots) { botLots = lots; renderPnl(); }
+  } catch { /* se reintenta en 30 s */ }
+}
 async function toggleAutobuy() {
   const btn = $("abToggle"); btn.disabled = true;
   try {
@@ -467,7 +474,7 @@ async function validateAndOpen(session) {
     const tick = async () => {
       if (document.hidden) return;
       const { data } = await sb.auth.getSession();
-      if (data.session) loadKraken(data.session.access_token, true);
+      if (data.session) { loadKraken(data.session.access_token, true); refreshLots(); }
     };
     window.__krakenTimer = setInterval(tick, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
