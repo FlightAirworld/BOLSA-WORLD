@@ -75,4 +75,4 @@ td.asset small{font-weight:400}
 .mm-max{color:#e7bd63}
 .mm-min{color:#ff6b6b}
 
-.entry-rank{margin-top:4px;font-size:12px;font-weight:700;color:#91a0b8;white-space:nowrap}
+.entry-rank{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:22px;height:22px;margin:4px auto 0;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;color:#0b1220;background:#4ea8ff;box-shadow:0 0 8px #4ea8ff88;white-space:nowrap}
