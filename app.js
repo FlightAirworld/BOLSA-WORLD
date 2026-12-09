@@ -313,6 +313,11 @@ function stopHitsCell(l) {
   const tip = n >= 3 ? "Stop aplicado 3/3: el bot vende en la próxima revisión." : `Stop aplicado ${n}/${STOP_HITS_TO_SELL}. Si el precio se recupera, vuelve a 0.`;
   return `<td class="hits" title="${esc(tip)}"><span class="ball ball-${c}">${n}</span>${rank}</td>`;
 }
+// Nombre real de la moneda a partir del par de Kraken (XDGEUR → Dogecoin). Si no está en la lista, se muestra el símbolo.
+const COIN_NAMES = {XBT:"Bitcoin",BTC:"Bitcoin",ETH:"Ethereum",XDG:"Dogecoin",DOGE:"Dogecoin",SOL:"Solana",XRP:"XRP",ADA:"Cardano",BNB:"BNB",TRX:"TRON",AVAX:"Avalanche",DOT:"Polkadot",LINK:"Chainlink",LTC:"Litecoin",BCH:"Bitcoin Cash",XLM:"Stellar",ATOM:"Cosmos",UNI:"Uniswap",AAVE:"Aave",ALGO:"Algorand",HBAR:"Hedera",SUI:"Sui",TAO:"Bittensor",INJ:"Injective",ARB:"Arbitrum",OP:"Optimism",STRK:"Starknet",QNT:"Quant",PEPE:"Pepe",SHIB:"Shiba Inu",APE:"ApeCoin",ENA:"Ethena",CRV:"Curve DAO",PAXG:"PAX Gold",XAUT:"Tether Gold",AR:"Arweave",ASTER:"Aster",AVA:"Travala",WELL:"Moonwell",XDC:"XDC Network",VVV:"Venice Token",WIN:"WINkLink",KAITO:"Kaito",NIGHT:"Midnight",MON:"Monad",FHE:"Mind Network",NEAR:"NEAR Protocol",FIL:"Filecoin",ICP:"Internet Computer",APT:"Aptos",RUNE:"THORChain",MKR:"Maker",SAND:"The Sandbox",MANA:"Decentraland",GRT:"The Graph",FET:"Fetch.ai",RENDER:"Render",IMX:"Immutable",SEI:"Sei",TIA:"Celestia",JUP:"Jupiter",WLD:"Worldcoin",ONDO:"Ondo",POL:"Polygon",MATIC:"Polygon",ETC:"Ethereum Classic",XMR:"Monero",ZEC:"Zcash",DASH:"Dash",EOS:"EOS",KSM:"Kusama",FLR:"Flare",TON:"Toncoin",BONK:"Bonk",WIF:"dogwifhat",TRUMP:"Official Trump",USDT:"Tether",USDC:"USD Coin"};
+const pairBase = (pair) => String(pair || "").replace(/(EUR|USD)$/, "");
+const coinName = (pair) => COIN_NAMES[pairBase(pair)] || pairBase(pair);
+const coinCell = (pair) => { const b = pairBase(pair), n = COIN_NAMES[b]; return n ? `${esc(n)}<small>${esc(b)}</small>` : esc(b); };
 // Máximo y mínimo alcanzados por cada compra abierta (resultado en € y %). Se guardan en el navegador por id de compra.
 const MM_KEY = "bw_minmax_v1";
 let minMax = {};
@@ -359,7 +364,7 @@ function renderPnl() {
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
-    return { res, html: `<tr><td>${esc(when)}</td><td class="asset">${esc(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
+    return { res, html: `<tr><td>${esc(when)}</td><td class="asset" title="${esc(l.pair)}">${coinCell(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}${hits}
       <td class="${res === null ? "" : cls(res)}">${mm ? `<div class="mm-max" title="Máximo alcanzado">▲ ${signed(Math.max(mm.max, res))} (${mmPct(Math.max(mm.max, res), cost)})</div>` : ""}${res === null ? "—" : signed(res) + pct}${mm ? `<div class="mm-min" title="Mínimo alcanzado">▼ ${signed(Math.min(mm.min, res))} (${mmPct(Math.min(mm.min, res), cost)})</div>` : ""}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
