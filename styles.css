@@ -76,3 +76,6 @@ td.asset small{font-weight:400}
 .mm-min{color:#ff6b6b}
 
 .entry-rank{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:22px;height:22px;margin:4px auto 0;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:#2f80ed;box-shadow:0 0 8px #2f80ed99;white-space:nowrap}
+
+/* Columna PAR (nombre de la moneda) fija a la izquierda al desplazar la tabla de compras */
+#pnlRows td.asset,#pnlSoldRows td.asset,.table-wrap:has(#pnlRows) thead th:nth-child(2),.table-wrap:has(#pnlSoldRows) thead th:nth-child(2){position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:6px 0 8px -6px #000a}
