@@ -74,3 +74,5 @@ td.asset small{font-weight:400}
 .mm-max,.mm-min{font-size:11px;line-height:1.35;font-weight:600;font-variant-numeric:tabular-nums}
 .mm-max{color:#e7bd63}
 .mm-min{color:#ff6b6b}
+
+.entry-rank{margin-top:4px;font-size:12px;font-weight:700;color:#91a0b8;white-space:nowrap}

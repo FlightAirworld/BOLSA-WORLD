@@ -297,10 +297,14 @@ function sellSignal(l, px) {
 const STOP_HITS_TO_SELL = 3; // igual que en la función kraken-autobuy
 function stopHitsCell(l) {
   const n = Math.min(Math.max(Number(l.stop_hits) || 0, 0), STOP_HITS_TO_SELL);
-  if (n <= 0) return '<td class="hits" title="Sin aplicaciones del stop">—</td>';
+  // Número fijo de entrada: posición que tenía la compra al entrar / compras abiertas en ese momento (ej. 7/53). No cambia aunque suba.
+  const rk = Number(l.entry_rank), tt = Number(l.entry_total);
+  const rank = Number.isFinite(rk) && rk > 0 && l.entry_rank !== null
+    ? `<div class="entry-rank" title="Posición que tenía al comprarla${tt > 0 ? ` (de ${tt} compras)` : ""}. Fija.">${rk}${tt > 0 ? `/${tt}` : ""}</div>` : "";
+  if (n <= 0) return `<td class="hits" title="Sin aplicaciones del stop">—${rank}</td>`;
   const c = n >= 3 ? "g" : n === 2 ? "y" : "r";
   const tip = n >= 3 ? "Stop aplicado 3/3: el bot vende en la próxima revisión." : `Stop aplicado ${n}/${STOP_HITS_TO_SELL}. Si el precio se recupera, vuelve a 0.`;
-  return `<td class="hits" title="${esc(tip)}"><span class="ball ball-${c}">${n}</span></td>`;
+  return `<td class="hits" title="${esc(tip)}"><span class="ball ball-${c}">${n}</span>${rank}</td>`;
 }
 // Máximo y mínimo alcanzados por cada compra abierta (resultado en € y %). Se guardan en el navegador por id de compra.
 const MM_KEY = "bw_minmax_v1";
