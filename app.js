@@ -302,12 +302,13 @@ function sellSignal(l, px) {
 }
 // Aplicaciones del stop (stop_hits del lote): 1 rojo, 2 amarillo, 3 verde (el bot vende). Sin aplicaciones: «—».
 const STOP_HITS_TO_SELL = 3; // igual que en la función kraken-autobuy
+let openTotal = 0; // compras abiertas ahora (se recalcula en cada renderPnl)
 function stopHitsCell(l) {
   const n = Math.min(Math.max(Number(l.stop_hits) || 0, 0), STOP_HITS_TO_SELL);
-  // Número fijo de entrada: posición que tenía la compra al entrar / compras abiertas en ese momento (ej. 7/53). No cambia aunque suba.
-  const rk = Number(l.entry_rank), tt = Number(l.entry_total);
+  // Primer número: posición fija que le asignó el bot al entrar (1 = la que más ganaba). Segundo: total de compras abiertas ahora (sube con cada compra nueva y baja con cada venta).
+  const rk = Number(l.entry_rank);
   const rank = Number.isFinite(rk) && rk > 0 && l.entry_rank !== null
-    ? `<div class="entry-rank" title="Posición que tenía al comprarla${tt > 0 ? ` (de ${tt} compras)` : ""}. Fija.">${rk}${tt > 0 ? `/${tt}` : ""}</div>` : "";
+    ? `<div class="entry-rank" title="Posición fija al entrar: ${rk}. Compras abiertas ahora: ${openTotal}.">${rk}/${openTotal}</div>` : "";
   if (n <= 0) return `<td class="hits" title="Sin aplicaciones del stop">—${rank}</td>`;
   const c = n >= 3 ? "g" : n === 2 ? "y" : "r";
   const tip = n >= 3 ? "Stop aplicado 3/3: el bot vende en la próxima revisión." : `Stop aplicado ${n}/${STOP_HITS_TO_SELL}. Si el precio se recupera, vuelve a 0.`;
@@ -341,6 +342,7 @@ function trackMinMax(l, res, cost, vol) {
 const mmPct = (v, cost) => `${v >= 0 ? "+" : "−"}${number(Math.abs(v / cost * 100), 1)} %`;
 function renderPnl() {
   if (!botLots) return;
+  openTotal = botLots.filter(l => !l.sold).length;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
   const rowItems = botLots.map(l => {
     const cost = Number(l.eur), vol = Number(l.volume);

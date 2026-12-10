@@ -53,7 +53,7 @@
 <div class="chart-box"><canvas id="equityChart" aria-label="Gráfica del valor de la cartera en euros"></canvas></div><p id="chartInfo" class="tiny muted">Cargando historial…</p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Resultado por compra</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>SEÑAL</th><th>APLICADO</th><th>RESULTADO</th><th>ACCIÓN</th></tr></thead><tbody id="pnlRows"><tr><td colspan="11" class="muted">Cargando…</td></tr></tbody></table></div>
-<p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.<br>Señal: <span class="sig sig-g"><i></i>verde</span> ya superó el objetivo y el bot la vigila (vende al bajar el stop); <span class="sig sig-y"><i></i>amarillo</span> falta poco (3 % o menos); <span class="sig sig-r"><i></i>rojo</span> aún lejos.<br>Aplicado: veces seguidas que el precio ha estado en el stop. <span class="ball ball-r">1</span> <span class="ball ball-y">2</span> <span class="ball ball-g">3</span> a la tercera el bot vende; si el precio se recupera, vuelve a «—».<br>Debajo, el número fijo <b>7/53</b>: posición que tenía la compra al entrar (1 = la que más ganaba) / compras abiertas en ese momento. No cambia aunque suba.</p></section>
+<p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.<br>Señal: <span class="sig sig-g"><i></i>verde</span> ya superó el objetivo y el bot la vigila (vende al bajar el stop); <span class="sig sig-y"><i></i>amarillo</span> falta poco (3 % o menos); <span class="sig sig-r"><i></i>rojo</span> aún lejos.<br>Aplicado: veces seguidas que el precio ha estado en el stop. <span class="ball ball-r">1</span> <span class="ball ball-y">2</span> <span class="ball ball-g">3</span> a la tercera el bot vende; si el precio se recupera, vuelve a «—».<br>Debajo, el balón azul <b>7/41</b>: el primer número es la posición fija que tenía la compra al entrar (1 = la que más ganaba) y no cambia aunque suba; el segundo es el total de compras abiertas ahora, que se actualiza con cada compra o venta.</p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ventas cerradas</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>RESULTADO</th><th>GANANCIAS</th></tr></thead><tbody id="pnlSoldRows"><tr><td colspan="9" class="muted">Cargando…</td></tr></tbody></table></div>
 <p class="tiny muted">Compras ya vendidas, con su resultado real. Cuentan en «Ganancia realizada» o «Pérdida realizada».</p></section>
@@ -106,7 +106,7 @@
 <footer><span>🌎 BOLSA WORLD</span><span>Kraken · Telegram</span></footer>
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
   <script src="crypto-live.js?v=7"></script>
   <script src="ganancias.js?v=1"></script>
   <script src="analisis.js?v=1"></script>
