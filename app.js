@@ -404,6 +404,14 @@ let eqChart = null, eqRange = "24h";
 const fmtTime = (ms, long) => new Date(ms).toLocaleString("es-ES", long
   ? { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }
   : (eqRange === "1h" || eqRange === "24h" ? { hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "short" }));
+// Flecha de tendencia: verde ▲ si sube, roja ▼ si baja, amarilla ▶ si se queda igual (comparado al céntimo).
+const TREND = { up: { a: "▲", c: "#4ade80" }, down: { a: "▼", c: "#f87171" }, flat: { a: "▶", c: "#e7bd63" } };
+const trendOf = (prev, cur) => {
+  if (!Number.isFinite(prev) || !Number.isFinite(cur)) return TREND.flat;
+  const d = Math.round(cur * 100) - Math.round(prev * 100);
+  return d > 0 ? TREND.up : d < 0 ? TREND.down : TREND.flat;
+};
+const trendAt = (data, i) => trendOf(data[i - 1]?.y, data[i]?.y);
 function ensureChart() {
   if (eqChart || !window.Chart) return eqChart;
   const ctx = $("equityChart").getContext("2d");
@@ -417,7 +425,8 @@ function ensureChart() {
       interaction: { mode: "index", intersect: false },
       plugins: { legend: { display: false }, tooltip: { callbacks: {
         title: (items) => fmtTime(items[0].parsed.x, true),
-        label: (item) => money(item.parsed.y) } } },
+        label: (item) => `${money(item.parsed.y)}  ${trendAt(item.dataset.data, item.dataIndex).a}`,
+        labelTextColor: (item) => trendAt(item.dataset.data, item.dataIndex).c } } },
       scales: {
         x: { type: "linear", grid: { color: "#25324933" }, ticks: { color: "#91a0b8", maxTicksLimit: 6, callback: (v) => fmtTime(v, false) } },
         y: { grace: "5%", grid: { color: "#253249" }, ticks: { color: "#91a0b8", callback: (v) => money(v) } }
@@ -430,7 +439,8 @@ function updateChartInfo() {
   const d = eqChart?.data.datasets[0].data || [], info = $("chartInfo");
   if (!d.length) { info.textContent = "Aún no hay historial. Se guarda un punto cada 5 min (y cada 30 s con el panel abierto)."; return; }
   const first = d[0].y, last = d[d.length - 1].y, diff = last - first;
-  info.innerHTML = `Ahora: <b>${money(last)}</b> · Variación en el periodo: <span class="${cls(diff)}">${signed(diff)}</span> · ${d.length} puntos. Incluye ingresos o retiradas de fondos si los hubo.`;
+  const t = trendAt(d, d.length - 1);
+  info.innerHTML = `Ahora: <b>${money(last)}</b> <span style="color:${t.c};font-weight:800">${t.a}</span> · Variación en el periodo: <span class="${cls(diff)}">${signed(diff)}</span> · ${d.length} puntos. Incluye ingresos o retiradas de fondos si los hubo.`;
 }
 function addEquityPoint(ms, v) {
   const c = ensureChart(); if (!c || !Number.isFinite(v)) return;
