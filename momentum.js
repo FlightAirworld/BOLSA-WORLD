@@ -1,7 +1,7 @@
 "use strict";
-// BOLSA-WORLD · Simulador de momentum (monedas que suben ≥ 5 % en 1 hora).
-// SOLO LECTURA y SIMULACIÓN: lee las tablas momentum_signals y price_snapshots de Supabase.
-// No envía órdenes, no usa claves de Kraken y no toca saldos ni la compra automática.
+// BOLSA-WORLD · Momentum (monedas que suben ≥ 5 % en 1 hora).
+// Esta pantalla es de SOLO LECTURA: lee momentum_signals, price_snapshots, kraken_autobuy_config y kraken_autobuy_log de Supabase.
+// La compra automática la hace la función momentum-buy (importe y tope diario en kraken_autobuy_config: momentum_eur, momentum_max_day).
 // El apartado se crea solo (se inserta justo antes de «Registros de Telegram»), así que
 // index.html solo necesita cargar este archivo.
 (function () {
@@ -17,7 +17,7 @@
   // Resultado neto (%) de comprar al precio de la señal y vender más tarde, tras comisiones estimadas.
   const net = (p0, p1) => { p0 = Number(p0); p1 = Number(p1); return p0 > 0 && p1 > 0 ? (p1 / p0 - 1) * 100 - roundTrip() : null; };
   const HORIZONS = [["price_1h", "mo1"], ["price_4h", "mo4"], ["price_24h", "mo24"]];
-  let signals = [], lastTs = null, pairs = 0, top = [], topMsg = "";
+  let signals = [], lastTs = null, pairs = 0, top = [], topMsg = "", auto = null, momBuys = [];
 
   function build() {
     if (el("moRows")) return true;
@@ -27,7 +27,11 @@
     sec.className = "telegram-section";
     sec.id = "momentum";
     sec.innerHTML =
-      '<div class="section-head"><div><p class="eyebrow">SIMULADOR · SIN ÓRDENES</p><h2>Momentum: suben un 5 % o más en 1 h</h2></div><span id="moPill" class="pill pending">Cargando…</span></div>' +
+      '<div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA · DINERO REAL</p><h2>Momentum: suben un 5 % o más en 1 h</h2></div><span id="moPill" class="pill pending">Cargando…</span></div>' +
+      '<div class="summary-grid" style="margin-bottom:18px">' +
+      '<div class="summary-card"><small>COMPRA AUTOMÁTICA</small><b id="moAutoState">—</b><span id="moAutoSub" class="tiny muted"></span></div>' +
+      '<div class="summary-card"><small>COMPRAS DE HOY</small><b id="moAutoToday">—</b><span id="moAutoTodaySub" class="tiny muted"></span></div>' +
+      '</div>' +
       '<div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>MONEDA</th><th>SUBIDA EN ~1 H</th><th>ACCIÓN</th></tr></thead>' +
       '<tbody id="moQuickRows"><tr><td colspan="3" class="muted">Cargando…</td></tr></tbody></table></div>' +
       '<div class="summary-grid">' +
@@ -41,12 +45,12 @@
       '<tbody id="moTopRows"><tr><td colspan="4" class="muted">Cargando…</td></tr></tbody></table></div>' +
       '<p id="moTopInfo" class="tiny muted"></p>' +
       '<div class="section-head" style="margin-top:26px"><div><h2 style="font-size:20px">Señales (suben un 5 % o más)</h2></div></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>FECHA</th><th>MONEDA</th><th>SUBIÓ EN 1 H</th><th>PRECIO SEÑAL</th><th>A 1 H</th><th>A 4 H</th><th>A 24 H</th><th>ACCIÓN</th></tr></thead>' +
-      '<tbody id="moRows"><tr><td colspan="8" class="muted">Cargando…</td></tr></tbody></table></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>FECHA</th><th>MONEDA</th><th>SUBIÓ EN 1 H</th><th>PRECIO SEÑAL</th><th>A 1 H</th><th>A 4 H</th><th>A 24 H</th><th>BOT</th><th>ACCIÓN</th></tr></thead>' +
+      '<tbody id="moRows"><tr><td colspan="9" class="muted">Cargando…</td></tr></tbody></table></div>' +
       '<p id="moInfo" class="tiny muted"></p>' +
-      '<p class="tiny muted">Simulación: no se compra ni se vende nada. Cada señal indica qué habría pasado si se hubiera comprado a ese precio. ' +
-      'Los resultados a 1 h, 4 h y 24 h se rellenan solos con el tiempo y descuentan una comisión estimada de ida y vuelta (' + num(roundTrip(), 1) + ' %).<br>' +
-      'El botón COMPRAR es manual y distinto de la simulación: abre la confirmación habitual y, si aceptas, envía una orden REAL a mercado en Kraken (de 5 a 25 €). ' +
+      '<p class="tiny muted">Compra automática: cuando una moneda sube un 5 % o más en 1 hora, el bot compra con REAL el importe indicado arriba (hasta el máximo diario) y esa compra se vende con las mismas reglas que las demás. ' +
+      'La columna BOT indica si el bot compró esa señal. Los resultados a 1 h, 4 h y 24 h de cada señal se rellenan solos con el tiempo y descuentan una comisión estimada de ida y vuelta (' + num(roundTrip(), 1) + ' %).<br>' +
+      'El botón COMPRAR es manual y distinto de la compra automática: abre la confirmación habitual y, si aceptas, envía una orden REAL a mercado en Kraken (de 5 a 25 €). ' +
       'Esa compra queda registrada como compra manual y el bot la vigila como las demás. El precio de la señal puede ser antiguo: mira el precio actual antes de comprar.</p>';
     if (anchor.id === "telegram") anchor.parentNode.insertBefore(sec, anchor);
     else anchor.appendChild(sec);
@@ -66,6 +70,28 @@
     el("moCount").textContent = String(rows.length);
     el("moCountSub").textContent = rows.length ? `Última: ${when(rows[0].created_at)}` : "Todavía ninguna";
 
+    // Estado de la compra automática y compras de hoy (el día se cuenta en UTC, igual que los topes del bot).
+    const stEl = el("moAutoState");
+    if (stEl) {
+      if (!auto) {
+        stEl.textContent = "—"; stEl.className = "";
+        el("moAutoSub").textContent = "No se pudo leer la configuración.";
+      } else {
+        const on = auto.enabled === true && auto.momentum_enabled === true;
+        stEl.textContent = on ? "ACTIVA" : "PAUSADA";
+        stEl.className = on ? "up" : "down";
+        el("moAutoSub").textContent = `${num(Number(auto.momentum_eur), 2)} € por compra · máx. ${auto.momentum_max_day} al día · se revisa cada minuto`;
+      }
+    }
+    const tdEl = el("moAutoToday");
+    if (tdEl) {
+      const d = new Date(), dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const today = momBuys.filter((b) => b.status !== "error" && Date.parse(b.created_at) >= dayStart);
+      tdEl.textContent = auto ? `${today.length} de ${auto.momentum_max_day}` : String(today.length);
+      const ok = momBuys.filter((b) => b.status !== "error");
+      el("moAutoTodaySub").textContent = ok.length ? `Última compra automática: ${when(ok[0].created_at)}` : "Todavía ninguna compra automática";
+    }
+
     HORIZONS.forEach(([col, id]) => {
       const vals = rows.map((r) => net(r.price, r[col])).filter((v) => v !== null);
       const b = el(id), s = el(id + "Sub");
@@ -76,15 +102,23 @@
       s.textContent = `${vals.filter((v) => v > 0).length} de ${vals.length} con ganancia`;
     });
 
+    // Compras automáticas por señal: la nota de cada compra termina en «(señal N)».
+    const botBy = new Map();
+    momBuys.forEach((b) => { const m = /señal (\d+)\)/.exec(String(b.note || "")); if (m && !botBy.has(m[1])) botBy.set(m[1], b); });
+
     el("moRows").innerHTML = rows.length ? rows.slice(0, 50).map((r) => {
       const cells = HORIZONS.map(([col]) => {
         const v = net(r.price, r[col]);
         return v === null ? '<td class="muted">…</td>' : `<td class="${cls(v)}">${pct(v)}</td>`;
       }).join("");
+      const bb = botBy.get(String(r.id));
+      const botCell = !bb ? '<td class="muted">—</td>'
+        : bb.status === "error" ? '<td class="down">Error</td>'
+        : `<td class="up">Comprada ${num(Number(bb.eur), 2)} €</td>`;
       return `<tr><td>${when(r.created_at)}</td><td class="asset">${h(String(r.pair).replace(/EUR$/, ""))}</td>` +
-        `<td class="up">${pct(Number(r.pct_1h))}</td><td>${price(r.price)}</td>${cells}` +
+        `<td class="up">${pct(Number(r.pct_1h))}</td><td>${price(r.price)}</td>${cells}${botCell}` +
         `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(r.pair)}">COMPRAR</button></td></tr>`;
-    }).join("") : '<tr><td colspan="8" class="muted">Aún no hay señales: aparece una cuando una moneda sube un 5 % o más en 1 hora.</td></tr>';
+    }).join("") : '<tr><td colspan="9" class="muted">Aún no hay señales: aparece una cuando una moneda sube un 5 % o más en 1 hora.</td></tr>';
 
     const age = lastTs ? Math.max(0, Math.round((Date.now() - Date.parse(lastTs)) / 60000)) : null;
 
@@ -121,6 +155,13 @@
     const s = await sb.from("momentum_signals").select("*").order("created_at", { ascending: false }).limit(200);
     if (s.error) { setPill("Error al cargar", true); return; }
     signals = s.data || [];
+    // Configuración de la compra automática y compras ya hechas por el bot (solo lectura).
+    const [cf, lg] = await Promise.all([
+      sb.from("kraken_autobuy_config").select("enabled,momentum_enabled,momentum_eur,momentum_max_day").eq("id", 1).limit(1),
+      sb.from("kraken_autobuy_log").select("id,pair,created_at,status,note,eur,price").eq("rule", "dca").like("note", "Momentum%").order("created_at", { ascending: false }).limit(300)
+    ]);
+    auto = cf.data && cf.data[0] ? cf.data[0] : null;
+    momBuys = lg.data || [];
     const l = await sb.from("price_snapshots").select("ts").order("ts", { ascending: false }).limit(1);
     lastTs = l.data && l.data[0] ? l.data[0].ts : null;
     pairs = 0;
