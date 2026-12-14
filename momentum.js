@@ -28,6 +28,8 @@
     sec.id = "momentum";
     sec.innerHTML =
       '<div class="section-head"><div><p class="eyebrow">SIMULADOR · SIN ÓRDENES</p><h2>Momentum: suben un 5 % o más en 1 h</h2></div><span id="moPill" class="pill pending">Cargando…</span></div>' +
+      '<div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>MONEDA</th><th>SUBIDA EN ~1 H</th><th>ACCIÓN</th></tr></thead>' +
+      '<tbody id="moQuickRows"><tr><td colspan="3" class="muted">Cargando…</td></tr></tbody></table></div>' +
       '<div class="summary-grid">' +
       '<div class="summary-card"><small>SEÑALES</small><b id="moCount">—</b><span id="moCountSub" class="tiny muted"></span></div>' +
       '<div class="summary-card"><small>RESULTADO MEDIO A 1 H</small><b id="mo1">—</b><span id="mo1Sub" class="tiny muted"></span></div>' +
@@ -44,7 +46,7 @@
       '<p id="moInfo" class="tiny muted"></p>' +
       '<p class="tiny muted">Simulación: no se compra ni se vende nada. Cada señal indica qué habría pasado si se hubiera comprado a ese precio. ' +
       'Los resultados a 1 h, 4 h y 24 h se rellenan solos con el tiempo y descuentan una comisión estimada de ida y vuelta (' + num(roundTrip(), 1) + ' %).<br>' +
-      'El botón COMPRA es manual y distinto de la simulación: abre la confirmación habitual y, si aceptas, envía una orden REAL a mercado en Kraken (de 5 a 25 €). ' +
+      'El botón COMPRAR es manual y distinto de la simulación: abre la confirmación habitual y, si aceptas, envía una orden REAL a mercado en Kraken (de 5 a 25 €). ' +
       'Esa compra queda registrada como compra manual y el bot la vigila como las demás. El precio de la señal puede ser antiguo: mira el precio actual antes de comprar.</p>';
     if (anchor.id === "telegram") anchor.parentNode.insertBefore(sec, anchor);
     else anchor.appendChild(sec);
@@ -81,17 +83,25 @@
       }).join("");
       return `<tr><td>${when(r.created_at)}</td><td class="asset">${h(String(r.pair).replace(/EUR$/, ""))}</td>` +
         `<td class="up">${pct(Number(r.pct_1h))}</td><td>${price(r.price)}</td>${cells}` +
-        `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(r.pair)}">COMPRA</button></td></tr>`;
+        `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(r.pair)}">COMPRAR</button></td></tr>`;
     }).join("") : '<tr><td colspan="8" class="muted">Aún no hay señales: aparece una cuando una moneda sube un 5 % o más en 1 hora.</td></tr>';
 
     const age = lastTs ? Math.max(0, Math.round((Date.now() - Date.parse(lastTs)) / 60000)) : null;
+
+    const quick = el("moQuickRows");
+    if (quick) {
+      quick.innerHTML = top.length ? top.slice(0, 3).map((t) =>
+        `<tr><td class="asset">${h(String(t.pair).replace(/EUR$/, ""))}</td><td class="${cls(t.pct)}">${pct(t.pct)}</td>` +
+        `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(t.pair)}">COMPRAR</button></td></tr>`
+      ).join("") : `<tr><td colspan="3" class="muted">${h(topMsg || "Todavía no hay datos.")}</td></tr>`;
+    }
 
     const tb = el("moTopRows");
     if (tb) {
       tb.innerHTML = top.length ? top.map((t) =>
         `<tr><td class="asset">${h(String(t.pair).replace(/EUR$/, ""))}</td><td>${price(t.price)}</td>` +
         `<td class="${cls(t.pct)}">${pct(t.pct)}</td>` +
-        `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(t.pair)}">COMPRA</button></td></tr>`
+        `<td class="row-act"><button type="button" class="ra-buy" data-pair="${h(t.pair)}">COMPRAR</button></td></tr>`
       ).join("") : `<tr><td colspan="4" class="muted">${h(topMsg || "Todavía no hay datos.")}</td></tr>`;
       el("moTopInfo").textContent = top.length
         ? `Comparado con el precio de hace ~1 h. Precios guardados hace ${age} min (se actualizan cada 5 min): comprueba el precio actual antes de comprar.`
@@ -165,6 +175,7 @@
 
   function start() {
     if (!build()) return;
+    el("moQuickRows").addEventListener("click", onBuyClick);
     el("moRows").addEventListener("click", onBuyClick);
     el("moTopRows").addEventListener("click", onBuyClick);
     // Espera a que el panel privado esté visible (sesión iniciada) y refresca cada minuto.
