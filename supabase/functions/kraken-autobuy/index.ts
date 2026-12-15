@@ -6,6 +6,9 @@
 //   Compra cuando sube buy_trail_pct % desde ese mínimo, o cuando el precio vuelve a subir por encima del nivel de caída. Una moneda marcada más de 3 días sin comprar se descarta.
 //   Con buy_trail_pct > 0 el modo ligero (sell_only, cada 5 min) también vigila las monedas marcadas y puede comprar (sin compras periódicas).
 // - Vigila lotes del bot y compras manuales importadas de Kraken; aplica el mismo sell_pct % a ambos.
+// - STOP DE PÉRDIDAS (stop_loss_pct, configurable; 0 = desactivado): vende el lote
+//   cuando cae stop_loss_pct % bajo su precio de compra y lleva al menos
+//   stop_loss_min_days días abierto. Avisa por Telegram como STOP DE PÉRDIDAS.
 // - STOP DINÁMICO (trail_pct, configurable en kraken_autobuy_config): al superar el objetivo de venta NO vende de inmediato; guarda el máximo
 //   (peak_price) y sigue aguantando mientras sube. Vende cuando el precio baja trail_pct % desde ese máximo, o si vuelve
 //   a caer hasta el objetivo. trail_pct = 0 → vende al llegar al objetivo (comportamiento anterior).
@@ -193,6 +196,11 @@ Deno.serve(async (req: Request) => {
   const reserve = Number(cfg.min_reserve_eur) || 0;
   const dcaDays = Math.min(Math.max(Number(cfg.dca_interval_days) || 7, 1), 30);
   const sellPct = Math.min(Math.max(Number(cfg.sell_pct) || 0, 0), 500); // 0 = no vende
+  // STOP DE PÉRDIDAS: 0 = desactivado. Si > 0, vende el lote cuando el precio cae
+  // stop_loss_pct % bajo su precio de compra y lleva al menos stop_loss_min_days días
+  // abierto. Así una moneda muerta no se queda para siempre en cartera.
+  const stopLossPct = Math.min(Math.max(Number(cfg.stop_loss_pct) || 0, 0), 90);
+  const stopLossMinDays = Math.min(Math.max(Number(cfg.stop_loss_min_days) || 7, 0), 365);
   const trailPct = Math.min(Math.max(Number(cfg.trail_pct) || 0, 0), 50); // stop dinámico: 0 = vende al llegar al objetivo
   const buyTrail = Math.min(Math.max(Number(cfg.buy_trail_pct) || 0, 0), 20); // stop de compra: 0 = compra nada más caer dip_pct %
   const dipPct = Math.min(Math.max(Number(cfg.dip_pct) || DIP_BUY_PCT_DEFAULT, 5), 70); // caída (%) desde el máximo de 30 días para comprar
@@ -581,6 +589,16 @@ Deno.serve(async (req: Request) => {
                 else { holding++; holdPeak = Math.max(holdPeak, peak); }
               } else if (trailPct > 0 && storedPeak >= target) {
                 candidates.push(l); // ya superó el objetivo y ha vuelto a caer hasta él: asegura la ganancia
+              } else if (stopLossPct > 0) {
+                // STOP DE PÉRDIDAS: vende el lote si cae stopLossPct % bajo su precio de
+                // compra y lleva al menos stopLossMinDays días abierto (para no vender una
+                // compra por caída que sigue bajando nada más entrar).
+                const buyPrice = Number(l.eur) / Number(l.volume);
+                const ageDays = (now - Date.parse(l.created_at)) / day;
+                if (price <= buyPrice * (1 - stopLossPct / 100) && ageDays >= stopLossMinDays) {
+                  (l as any)._stop = true;
+                  candidates.push(l);
+                }
               }
             }
             candidates.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
@@ -620,13 +638,15 @@ Deno.serve(async (req: Request) => {
               method: "PATCH", body: JSON.stringify({ sold: true, sold_at: new Date().toISOString(), sell_price: price, sell_txid: txid }),
             });
             for (const l of ready) lots.splice(lots.indexOf(l), 1);
-            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada" });
+            const stopCount = ready.filter((l: any) => l._stop).length;
+            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
             await sleep(1500);
             const s = await snapshot().catch(() => null);
             if (s) { eurBalance = s.eur; usdBalance = s.usd; }
             const peakSeen = Math.max(0, ...ready.map((l) => Number(l.peak_price) || 0));
             const trailTxt = trailPct > 0 && peakSeen > 0 ? ` · máximo alcanzado ${fmt(peakSeen, peakSeen < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (stop dinámico −${trailPct}%)` : "";
-            await notify(`🔵 <b>VENTA Kraken</b>\n${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${sellPct}% sobre la compra)${trailTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
+            const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes)\n` : "";
+            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${sellPct}% sobre la compra)${trailTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
           } catch (e) {
             await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
             actions.push({ pair, rule: "sell", error: String((e as Error).message) });
