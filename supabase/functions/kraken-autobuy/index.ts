@@ -29,7 +29,7 @@
 const OWNER_UID = "63e9a826-84e7-4c7a-8db9-cf15dab90046";
 const OWNER_EMAIL = "toniromerorodriguez@gmail.com";
 const KRAKEN = "https://api.kraken.com";
-const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 300;
+const HARD_MAX_ORDER_EUR = 25, HARD_MAX_DAY_EUR = 50, HARD_MAX_MONTH_EUR = 500; // tope mensual subido de 300 a 500 € (dic 2026, a petición de Tony)
 const DIP_BUY_PCT_DEFAULT = 20; // caída por defecto (%) desde el máximo de 30 días; se configura con dip_pct
 const DIP_COOLDOWN_DAYS = 30; // una sola compra por moneda en este periodo
 const WATCH_EXPIRE_MS = 3 * 86400000; // una moneda marcada (stop de compra) que supera el nivel de caída pasados 3 días se descarta sin comprar
