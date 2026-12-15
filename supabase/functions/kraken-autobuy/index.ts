@@ -691,8 +691,17 @@ Deno.serve(async (req: Request) => {
           const high = Math.max(Number(highRow.high), Number(tick?.h?.[1]) || 0);
           // Cualquier compra por caída anterior (incluidos los tramos antiguos) bloquea la moneda durante 30 días.
           const lastDip = Math.max(last("dip"), last("dip10"), last("dip20"), last("dip30"));
+          // RECOMPRA: aunque pasen los 30 días, no se vuelve a comprar la moneda hasta
+          // que caiga otro dipPct % desde el precio de la última compra por caída.
+          // (Esta regla existía en la versión desplegada antes y no estaba en el código
+          // de GitHub; se restaura aquí para no perderla.)
+          const lastDipBuy = log.filter((l) => l.pair === pair && ["dip", "dip10", "dip20", "dip30"].includes(l.rule)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+          const lastDipPrice = lastDipBuy ? Number(lastDipBuy.price) || 0 : 0;
           if (now - lastDip >= DIP_COOLDOWN_DAYS * day) {
-            const trigger = high * (1 - dipPct / 100);
+            if (lastDipPrice > 0 && price > lastDipPrice * (1 - dipPct / 100)) {
+              actions.push({ pair, rule: "dip20", skipped: `Recompra: espera caer −${dipPct} % desde su última compra` });
+            } else {
+              const trigger = high * (1 - dipPct / 100);
             if (buyTrail > 0) {
               // Stop de compra: marca la moneda al caer, sigue su mínimo y compra al rebotar buyTrail % o al recuperar el nivel de caída.
               const w = watch.get(pair);
@@ -715,6 +724,7 @@ Deno.serve(async (req: Request) => {
               }
             } else if (price <= trigger) {
               todo.push({ rule: "dip20", eur: activeDipEur });
+            }
             }
           }
         }
