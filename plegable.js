@@ -53,7 +53,11 @@
     head.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target === head) { e.preventDefault(); toggle(); }
     });
-    setOpen(g, state[g.key] === 1, false);
+    // Primera visita (sin nada guardado): abrir Cartera y Ganancias, el resto cerrado.
+    // Después, se respeta lo que el usuario dejó abierto en este dispositivo.
+    const firstVisit = Object.keys(state).length === 0;
+    const openByDefault = firstVisit && /Cartera|Ganancias/.test(title);
+    setOpen(g, state[g.key] === 1 || openByDefault, false);
   }
 
   function enhance() {

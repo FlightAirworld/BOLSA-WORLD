@@ -79,3 +79,99 @@ td.asset small{font-weight:400}
 
 /* Columna PAR (nombre de la moneda) fija a la izquierda al desplazar la tabla de compras */
 #pnlRows td.asset,#pnlSoldRows td.asset,.table-wrap:has(#pnlRows) thead th:nth-child(2),.table-wrap:has(#pnlSoldRows) thead th:nth-child(2){position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:6px 0 8px -6px #000a}
+
+/* ============================================================
+   MEJORA DISEÑO Y MÓVIL — v13
+   Solo visual / usabilidad. No toca lógica de trading,
+   ni claves, ni funciones de Supabase.
+   ============================================================ */
+:root{--radius:16px;--tap:44px;--shadow:0 10px 30px #0006}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:84px}
+body{overflow-x:hidden}
+button,input,select{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Barra superior: no se rompe en pantallas pequeñas */
+.topbar{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.top-actions{min-width:0}
+#connection{max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+
+/* Títulos: que no se solapen con los pills / botones */
+.section-head{flex-wrap:wrap;row-gap:8px}
+.section-head>div{min-width:0}
+.section-head h2{overflow-wrap:break-word}
+.range-btns{flex-wrap:wrap;max-width:100%}
+.range-btns button{min-height:38px;padding:8px 12px}
+.range-btns select{min-height:38px}
+
+/* Resumen: en móvil 2 columnas para ver Cartera + Saldo juntos */
+.summary-grid{gap:10px}
+.summary-card{padding:14px}
+.summary-card b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Botones con tamaño táctil real */
+.primary-button,.secondary-button,.row-act button{min-height:var(--tap)}
+.primary-button{font-size:15px}
+#abToggle{width:100%;max-width:340px}
+#trBtn{width:100%}
+
+/* Tablas en escritorio: cabecera fija al bajar */
+.table-wrap{position:relative}
+.table-wrap thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+.table-wrap{scrollbar-width:thin}
+
+/* ---------- MÓVIL (<=700px): tablas como tarjetas ---------- */
+@media (max-width:700px){
+  body{font-size:16px}
+  .wrap{padding:16px 12px calc(20px + env(safe-area-inset-bottom))}
+  .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .summary-grid .summary-card b{font-size:1.25rem}
+  .summary-grid .summary-card small{font-size:.62rem}
+  /* La primera fila (Cartera) que se vea entera sin bajar */
+  .portfolio-heading{margin-top:22px}
+  .section-head h2{font-size:20px}
+  .telegram-section{margin-top:28px}
+  .chart-box{height:240px;padding:6px}
+  .account-card{padding:18px}
+  .account-card h2{font-size:22px}
+  .account-description{min-height:0}
+
+  /* Tablas -> tarjetas legibles, sin scroll horizontal */
+  .table-wrap{overflow:visible;border:0;background:transparent}
+  .table-wrap table{min-width:0;display:block}
+  .table-wrap thead{display:none}
+  .table-wrap tbody{display:grid;gap:10px}
+  .table-wrap tbody tr{display:block;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:6px 14px;box-shadow:var(--shadow)}
+  .table-wrap tbody tr td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #25324955;white-space:normal;text-align:right;font-size:14px}
+  .table-wrap tbody tr td:last-child{border-bottom:0}
+  .table-wrap tbody tr td::before{content:attr(data-label);flex:0 0 auto;max-width:45%;text-align:left;font-size:10px;letter-spacing:1px;color:var(--muted);font-weight:800;text-transform:uppercase}
+  .table-wrap tbody tr td.asset{justify-content:flex-start;text-align:left;font-size:15px}
+  .table-wrap tbody tr td.asset::before{display:none}
+  .table-wrap tbody tr td.asset small{display:inline;margin-left:6px}
+  /* Fila vacía / cargando: sin etiqueta */
+  .table-wrap tbody tr td[colspan]::before{display:none}
+  .table-wrap tbody tr td[colspan]{display:block;text-align:left}
+  /* La columna PAR fija ya no hace falta en modo tarjeta */
+  #pnlRows td.asset,#pnlSoldRows td.asset,.table-wrap:has(#pnlRows) thead th:nth-child(2),.table-wrap:has(#pnlSoldRows) thead th:nth-child(2){position:static;box-shadow:none}
+  .row-act{justify-content:flex-end}
+  .row-act button{flex:1;min-height:44px;padding:10px 8px}
+  .hits{text-align:right}
+  .entry-rank{margin:0}
+  .mm-max,.mm-min{text-align:right}
+  /* Login más cómodo con una mano */
+  .login-card input{font-size:16px;min-height:48px}
+}
+
+/* Móvil muy pequeño (<=380px): resumen a 1 columna para que no se apriete */
+@media (max-width:380px){
+  .summary-grid{grid-template-columns:1fr}
+  .brand small{display:none}
+  #connection{display:none}
+}
+
+/* Escritorio ancho: un poco más de aire */
+@media (min-width:1100px){
+  .wrap{max-width:1180px}
+  .summary-card b{font-size:1.65rem}
+}

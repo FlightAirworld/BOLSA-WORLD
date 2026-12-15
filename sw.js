@@ -1,6 +1,6 @@
 // Service worker mínimo: permite instalar la app. Los datos (Supabase, precios) siempre van a la red.
-const CACHE = "bolsa-world-v9";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./crypto-live.js", "./manifest.json", "./icon-192.png"];
+const CACHE = "bolsa-world-v10";
+const SHELL = ["./", "./index.html", "./styles.css?v=13", "./app.js", "./crypto-live.js", "./ganancias.js", "./analisis.js", "./transferencia.js", "./momentum.js", "./plegable.js", "./mobile.js", "./coin-names.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})));
   self.skipWaiting();
