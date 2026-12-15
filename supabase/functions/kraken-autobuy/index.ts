@@ -306,10 +306,19 @@ Deno.serve(async (req: Request) => {
     for (const r of Array.isArray(cacheRows) ? cacheRows : []) cache.set(r.pair, r);
     const eurVol = (t: any) => Number(t?.v?.[1] ?? 0) * Number(t?.p?.[1] ?? t?.c?.[0] ?? 0);
     const volOf = (m: any) => toEur(m, eurVol(tickOf(m)));
+    // Pares bloqueados (kraken_blocked_pairs): no se compran durante 30 días desde
+    // su bloqueo. La tabla existía pero el bot nunca la consultaba: XDC llevaba
+    // bloqueada desde el 8 de diciembre sin que eso impidiera reintentarlo.
+    const blockedRaw: any[] = await (await rest("kraken_blocked_pairs?select=pair,blocked_at")).json();
+    const blocked = new Set<string>();
+    for (const r of Array.isArray(blockedRaw) ? blockedRaw : []) {
+      if (r?.pair && Date.parse(r.blocked_at ?? 0) > now - 30 * day) blocked.add(String(r.pair));
+    }
     // Monedas candidatas a compra: volumen suficiente, diferencial bajo y no excluidas; ordenadas de mayor a menor volumen.
     const liquid = [...meta.values()].filter((m) => {
       const t = tickOf(m); if (!t) return false;
       if (NO_BUY_PAIRS.has(m.altname)) return false;
+      if (blocked.has(m.altname)) return false;
       const ask = Number(t.a?.[0]), bid = Number(t.b?.[0]);
       return (!m.tok || stockEnabled) && volOf(m) >= (m.tok ? Math.min(minVol, STOCK_MIN_VOLUME_EUR) : minVol) && ask > 0 && bid > 0 && (ask - bid) / ask <= MAX_SPREAD;
     }).sort((a, b) => volOf(b) - volOf(a));
@@ -678,13 +687,19 @@ Deno.serve(async (req: Request) => {
             });
             for (const l of fullySold) lots.splice(lots.indexOf(l), 1);
             const stopCount = ready.filter((l: any) => l._stop).length;
+            if (stopCount > 0) {
+              // La moneda acaba de saltar el stop de pérdidas: se bloquea 30 días
+              // para no recomprarla mientras sigue cayendo (lista kraken_blocked_pairs).
+              await rest("kraken_blocked_pairs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ pair, reason: `Stop de pérdidas −${stopLossPct}% (auto)`, blocked_at: new Date().toISOString() }) });
+              blocked.add(pair);
+            }
             actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
             await sleep(1500);
             const s = await snapshot().catch(() => null);
             if (s) { eurBalance = s.eur; usdBalance = s.usd; }
             const peakSeen = Math.max(0, ...ready.map((l) => Number(l.peak_price) || 0));
             const trailTxt = trailPct > 0 && peakSeen > 0 ? ` · máximo alcanzado ${fmt(peakSeen, peakSeen < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (stop dinámico −${trailPct}%)` : "";
-            const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes)\n` : "";
+            const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes) · ${tgEsc(pair)} bloqueada 30 días\n` : "";
             const partialTxt = (partialSellPct > 0 && partialSellPct < 100 && !isStopSale) ? ` · venta parcial ${partialSellPct}% (${fmt(vol, 6)} de ${fmt(want, 6)})` : "";
             await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}${partialTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
           } catch (e) {
