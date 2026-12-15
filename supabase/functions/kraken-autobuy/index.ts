@@ -200,6 +200,12 @@ Deno.serve(async (req: Request) => {
   const reserve = Number(cfg.min_reserve_eur) || 0;
   const dcaDays = Math.min(Math.max(Number(cfg.dca_interval_days) || 7, 1), 30);
   const sellPct = Math.min(Math.max(Number(cfg.sell_pct) || 0, 0), 500); // 0 = no vende
+  // VENTA PARCIAL (partial_sell_pct, configurable; 0 o 100 = vende el lote entero):
+  // al alcanzar el objetivo se vende solo ese % del volumen y el resto sigue
+  // abierto, aguantando mientras sube con el stop dinámico. Así una subida fuerte
+  // no se corta del todo en el primer +15 %: se asegura parte y se deja correr
+  // el resto. No se aplica a las ventas por stop de pérdidas (esas son enteras).
+  const partialSellPct = Math.min(Math.max(Number(cfg.partial_sell_pct) || 0, 0), 100);
   // OBJETIVO PARA LAS GRANDES: BTC y ETH se mueven despacio y un +15 % puede tardar
   // meses. Si large_cap_sell_pct > 0, esas dos venden antes, a ese porcentaje.
   // 0 = desactivado, usan el sell_pct general.
@@ -629,10 +635,28 @@ Deno.serve(async (req: Request) => {
           }
           if (!ready.length) { actions.push({ pair, rule: "sell", skipped: "Saldo insuficiente para cubrir un lote completo" }); continue; }
           const want = ready.reduce((sum, l) => sum + Number(l.volume), 0);
-          const vol = Math.floor(want * f) / f;
-          if (!(vol > 0) || vol + 1e-12 < want) { actions.push({ pair, rule: "sell", skipped: "Volumen no ajustable a la precisión de Kraken" }); continue; }
+          const fullVol = Math.floor(want * f) / f;
+          if (!(fullVol > 0) || fullVol + 1e-12 < want) { actions.push({ pair, rule: "sell", skipped: "Volumen no ajustable a la precisión de Kraken" }); continue; }
+          // Venta parcial: se vende partialSellPct % del volumen, empezando por los
+          // lotes más antiguos; el último lote puede quedar partido (se reduce su
+          // volumen y su coste y sigue abierto). Las ventas por stop son enteras.
+          let vol = fullVol;
+          let cost = ready.reduce((sum, l) => sum + Number(l.eur), 0);
+          let fullySold: any[] = ready;
+          let splitLot: any = null, splitVol = 0;
+          const isStopSale = ready.some((l: any) => l._stop);
+          if (partialSellPct > 0 && partialSellPct < 100 && !isStopSale) {
+            vol = Math.floor(want * (partialSellPct / 100) * f) / f;
+            if (!(vol > 0)) { actions.push({ pair, rule: "sell", skipped: "Venta parcial demasiado pequeña" }); continue; }
+            let remaining = vol; cost = 0; fullySold = [];
+            for (const l of ready) {
+              if (remaining <= 0) break;
+              const lv = Number(l.volume), bp = Number(l.eur) / lv;
+              if (lv <= remaining + 1e-12) { fullySold.push(l); cost += Number(l.eur); remaining -= lv; }
+              else { splitLot = l; splitVol = remaining; cost += remaining * bp; remaining = 0; }
+            }
+          }
           if (vol < min) { actions.push({ pair, rule: "sell", skipped: "Por debajo del mínimo de Kraken" }); continue; }
-          const cost = ready.reduce((sum, l) => sum + Number(l.eur), 0);
           // Protección contra ventas dobles: si ya hay una venta de este par registrada hace menos de SELL_GUARD_MS (p. ej. de otra ejecución solapada), no se repite.
           const recentSell = await (await rest(`kraken_autobuy_log?pair=eq.${pair}&rule=eq.sell&status=in.(pending,ok)&created_at=gte.${new Date(Date.now() - SELL_GUARD_MS).toISOString()}&select=id&limit=1`)).json();
           if (Array.isArray(recentSell) && recentSell.length) { actions.push({ pair, rule: "sell", skipped: "Venta reciente en curso" }); continue; }
@@ -643,10 +667,16 @@ Deno.serve(async (req: Request) => {
             const res = await krakenPrivate("/0/private/AddOrder", key, secret, { pair, type: "sell", ordertype: "market", volume: vol.toFixed(dec), ...(m.tok ? { asset_class: "tokenized_asset" } : {}) });
             const txid = res?.txid?.join(",") ?? null;
             await patch({ status: "ok", txid, note: res?.descr?.order ?? null });
-            await rest(`kraken_autobuy_log?id=in.(${ready.map((l) => l.id).join(",")})`, {
+            if (splitLot) {
+              // El lote partido sigue abierto con lo que queda (mismo precio de compra).
+              const remVol = Number(splitLot.volume) - splitVol, remEur = Number(splitLot.eur) - splitVol * (Number(splitLot.eur) / Number(splitLot.volume));
+              await rest(`kraken_autobuy_log?id=eq.${splitLot.id}`, { method: "PATCH", body: JSON.stringify({ volume: remVol, eur: remEur }) });
+              splitLot.volume = remVol; splitLot.eur = remEur;
+            }
+            await rest(`kraken_autobuy_log?id=in.(${fullySold.map((l) => l.id).join(",")})`, {
               method: "PATCH", body: JSON.stringify({ sold: true, sold_at: new Date().toISOString(), sell_price: price, sell_txid: txid }),
             });
-            for (const l of ready) lots.splice(lots.indexOf(l), 1);
+            for (const l of fullySold) lots.splice(lots.indexOf(l), 1);
             const stopCount = ready.filter((l: any) => l._stop).length;
             actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
             await sleep(1500);
@@ -655,7 +685,8 @@ Deno.serve(async (req: Request) => {
             const peakSeen = Math.max(0, ...ready.map((l) => Number(l.peak_price) || 0));
             const trailTxt = trailPct > 0 && peakSeen > 0 ? ` · máximo alcanzado ${fmt(peakSeen, peakSeen < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (stop dinámico −${trailPct}%)` : "";
             const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes)\n` : "";
-            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
+            const partialTxt = (partialSellPct > 0 && partialSellPct < 100 && !isStopSale) ? ` · venta parcial ${partialSellPct}% (${fmt(vol, 6)} de ${fmt(want, 6)})` : "";
+            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}${partialTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
           } catch (e) {
             await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
             actions.push({ pair, rule: "sell", error: String((e as Error).message) });
