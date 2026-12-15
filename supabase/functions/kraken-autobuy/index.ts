@@ -12,6 +12,9 @@
 // - STOP DINÁMICO (trail_pct, configurable en kraken_autobuy_config): al superar el objetivo de venta NO vende de inmediato; guarda el máximo
 //   (peak_price) y sigue aguantando mientras sube. Vende cuando el precio baja trail_pct % desde ese máximo, o si vuelve
 //   a caer hasta el objetivo. trail_pct = 0 → vende al llegar al objetivo (comportamiento anterior).
+// - OBJETIVO PARA LAS GRANDES (large_cap_sell_pct, configurable; 0 = desactivado):
+//   BTC y ETH venden a ese porcentaje en vez del sell_pct general, porque se
+//   mueven despacio y el +15 % tarda meses en llegar.
 // - DCA (dca_eur, configurable; 0 = desactivado): compra periódica solo en BTC y
 //   ETH cada dca_interval_days días. Antes se aplicaba a todas las monedas líquidas.
 //   No importa operaciones manuales, no compra (salvo el stop de compra si está activo) y no actualiza máximos de 30 días. Pensado para correr cada 5 minutos.
@@ -197,6 +200,11 @@ Deno.serve(async (req: Request) => {
   const reserve = Number(cfg.min_reserve_eur) || 0;
   const dcaDays = Math.min(Math.max(Number(cfg.dca_interval_days) || 7, 1), 30);
   const sellPct = Math.min(Math.max(Number(cfg.sell_pct) || 0, 0), 500); // 0 = no vende
+  // OBJETIVO PARA LAS GRANDES: BTC y ETH se mueven despacio y un +15 % puede tardar
+  // meses. Si large_cap_sell_pct > 0, esas dos venden antes, a ese porcentaje.
+  // 0 = desactivado, usan el sell_pct general.
+  const largeCapSellPct = Math.min(Math.max(Number(cfg.large_cap_sell_pct) || 0, 0), 500);
+  const LARGE_CAP_PAIRS = new Set(["XBTEUR", "ETHEUR"]);
   // STOP DE PÉRDIDAS: 0 = desactivado. Si > 0, vende el lote cuando el precio cae
   // stop_loss_pct % bajo su precio de compra y lleva al menos stop_loss_min_days días
   // abierto. Así una moneda muerta no se queda para siempre en cartera.
@@ -572,7 +580,7 @@ Deno.serve(async (req: Request) => {
           const ticker = tickOf(m);
           const price = Number(ticker?.b?.[0] ?? ticker?.c?.[0]);
           if (!(price > 0)) continue;
-          const targetSellPct = m.tok ? stockSellPct : sellPct;
+          const targetSellPct = m.tok ? stockSellPct : (LARGE_CAP_PAIRS.has(pair) && largeCapSellPct > 0 ? largeCapSellPct : sellPct);
           const targetOf = (l: any) => (Number(l.eur) / Number(l.volume)) * (1 + targetSellPct / 100) / (1 - ESTIMATED_SELL_FEE_RATE);
           const candidates: any[] = [];
           let holding = 0, holdPeak = 0;
@@ -647,7 +655,7 @@ Deno.serve(async (req: Request) => {
             const peakSeen = Math.max(0, ...ready.map((l) => Number(l.peak_price) || 0));
             const trailTxt = trailPct > 0 && peakSeen > 0 ? ` · máximo alcanzado ${fmt(peakSeen, peakSeen < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (stop dinámico −${trailPct}%)` : "";
             const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes)\n` : "";
-            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${sellPct}% sobre la compra)${trailTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
+            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
           } catch (e) {
             await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
             actions.push({ pair, rule: "sell", error: String((e as Error).message) });
