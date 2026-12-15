@@ -12,7 +12,8 @@
 // - STOP DINÁMICO (trail_pct, configurable en kraken_autobuy_config): al superar el objetivo de venta NO vende de inmediato; guarda el máximo
 //   (peak_price) y sigue aguantando mientras sube. Vende cuando el precio baja trail_pct % desde ese máximo, o si vuelve
 //   a caer hasta el objetivo. trail_pct = 0 → vende al llegar al objetivo (comportamiento anterior).
-// - MODO LIGERO (body {"sell_only": true}): solo ventas / stop dinámico. Llama a Balance, AssetPairs y Ticker y, si toca vender, a AddOrder.
+// - DCA (dca_eur, configurable; 0 = desactivado): compra periódica solo en BTC y
+//   ETH cada dca_interval_days días. Antes se aplicaba a todas las monedas líquidas.
 //   No importa operaciones manuales, no compra (salvo el stop de compra si está activo) y no actualiza máximos de 30 días. Pensado para correr cada 5 minutos.
 // - Detecta VENTAS MANUALES hechas en Kraken: cierra los lotes abiertos de esa moneda (FIFO), calcula ganancia/pérdida real y avisa por Telegram.
 // - Nunca cancela ni retira. Solo llama a Balance y AddOrder (buy / sell).
@@ -684,7 +685,11 @@ Deno.serve(async (req: Request) => {
         const last = (rule: string) => Math.max(0, ...log.filter((l) => l.pair === pair && l.rule === rule).map((l) => Date.parse(l.created_at)));
 
         const todo: { rule: string; eur: number }[] = [];
-        if (!sellOnly && !m.tok && Number(cfg.dca_eur) > 0 && now - last("dca") >= dcaDays * day) todo.push({ rule: "dca", eur: Number(cfg.dca_eur) });
+        // DCA solo en BTC y ETH: tal como estaba, la compra periódica se aplicaba a
+        // TODAS las monedas líquidas cada dca_interval_days, lo que agotaba el tope
+        // mensual en decenas de monedas pequeñas. Limitado a las dos grandes.
+        const DCA_PAIRS = new Set(["XBTEUR", "ETHEUR"]);
+        if (!sellOnly && !m.tok && DCA_PAIRS.has(pair) && Number(cfg.dca_eur) > 0 && now - last("dca") >= dcaDays * day) todo.push({ rule: "dca", eur: Number(cfg.dca_eur) });
         const activeDipEur = m.tok ? (stockDipUsd / fx) : Number(cfg.dip_eur);
         const highRow = cache.get(pair);
         if (activeDipEur > 0 && highRow) {
