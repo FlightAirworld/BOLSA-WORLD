@@ -700,7 +700,10 @@ Deno.serve(async (req: Request) => {
         }
 
         for (const a of todo) {
-          if ((m.tok || isXStock(String(m.base))) && errPairs.has(pair)) { actions.push({ pair, rule: a.rule, skipped: "Error reciente (24 h)" }); continue; }
+          // Antes solo se bloqueaban las acciones tokenizadas con error reciente.
+          // Las criptos con error (p. ej. XDC: "trading restricted for ES") reintentaban
+          // en cada ejecución porque los errores no cuentan para el cooldown de compra.
+          if (errPairs.has(pair)) { actions.push({ pair, rule: a.rule, skipped: "Error reciente (24 h)" }); continue; }
           const isStock = !!m.tok;
           const eur = Math.floor(Math.min(a.eur, isStock ? stockMaxOrderUsd / fx : maxOrder) * 100) / 100;
           const isUsd = m.qc === "USD";
@@ -764,6 +767,12 @@ Deno.serve(async (req: Request) => {
           } catch (e) {
             if (m.tok) tokHalt = true;
             await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
+            // Permiso denegado / moneda restringida (p. ej. XDC en ES): no es un fallo
+            // transitorio. Desarmar la vigilancia para que no reintente en cada ejecución.
+            if (/invalid permissions|restricted|permission denied/i.test(String((e as Error).message || ""))) {
+              watch.delete(pair);
+              await rest(`kraken_buy_watch?pair=eq.${pair}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => null);
+            }
             actions.push({ pair, rule: a.rule, error: String((e as Error).message) });
             await notify(`🔴 <b>Error Kraken</b> (compra ${tgEsc(pair)})\n${tgEsc(String((e as Error).message).slice(0, 200))}`);
           }
