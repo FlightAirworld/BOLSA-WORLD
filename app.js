@@ -366,14 +366,14 @@ function renderPnl() {
       state = '<span class="pill pending">Abierta</span>';
     }
     const pct = res === null ? "" : ` <small>(${res >= 0 ? "+" : ""}${number(res / cost * 100, 1)} %)</small>`;
-    return { res, html: `<tr><td>${esc(when)}</td><td class="asset" title="${esc(l.pair)}">${coinCell(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
+    return { res, pct: res === null ? null : res / cost * 100, html: `<tr><td>${esc(when)}</td><td class="asset" title="${esc(l.pair)}">${coinCell(l.pair)}</td><td>${l.rule === "manual" ? '<span class="pill">Manual</span>' : '<span class="pill pending">Bot</span>'}</td><td>${money(cost)}</td><td>${state}</td><td>${tgt}</td>
       <td>${typeof value === "number" ? money(value) : "—"}</td>${sig}${hits}
       <td class="${res === null ? "" : cls(res)}">${mm ? `<div class="mm-max" title="Máximo alcanzado">▲ ${signed(Math.max(mm.max, res))} (${mmPct(Math.max(mm.max, res), cost)})</div>` : ""}${res === null ? "—" : signed(res) + pct}${mm ? `<div class="mm-min" title="Mínimo alcanzado">▼ ${signed(Math.min(mm.min, res))} (${mmPct(Math.min(mm.min, res), cost)})</div>` : ""}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
-  // Abiertas: mayor ganancia arriba y mayores pérdidas abajo; sin precio ("—") al principio. Vendidas: en una tabla aparte, la más reciente primero.
-  const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (y.res === null) - (x.res === null) || (y.res ?? 0) - (x.res ?? 0));
-  const soldItems = rowItems.filter(r => r.sold).sort((x, y) => y.at - x.at);
+  // Las que más suben arriba: abiertas y vendidas ordenadas por % de resultado (mayor ganancia primero, mayores pérdidas abajo); sin precio ("—") al final.
+  const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (x.pct === null) - (y.pct === null) || (y.pct ?? -Infinity) - (x.pct ?? -Infinity));
+  const soldItems = rowItems.filter(r => r.sold).sort((x, y) => (y.pct ?? -Infinity) - (x.pct ?? -Infinity));
   $("pnlRows").innerHTML = openItems.length ? openItems.map(r => r.html).join("")
     : `<tr><td colspan="11" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
   const soldBody = $("pnlSoldRows");
