@@ -642,8 +642,21 @@ Deno.serve(async (req: Request) => {
               selectedVolume += lotVolume;
             }
           }
-          if (!ready.length) { actions.push({ pair, rule: "sell", skipped: "Saldo insuficiente para cubrir un lote completo" }); continue; }
-          const want = ready.reduce((sum, l) => sum + Number(l.volume), 0);
+          // Si el saldo no cubre ni un lote completo, se vende lo que haya cuando
+          // lo que falta es poco (p. ej. la comisión de la compra se cobró en la
+          // moneda y el apunte quedó un poco por encima del saldo real). Si falta
+          // mucho, se mantiene el bloqueo: puede ser una venta manual o staking
+          // y no se vende a ciegas. El lote se marca vendido entero: lo que falta
+          // no está en Kraken.
+          let shortfallEur = 0;
+          if (!ready.length) {
+            const first = candidates[0];
+            const shortVol = Number(first.volume) - have;
+            shortfallEur = shortVol * price;
+            if (!(have > 0) || shortfallEur > 0.5) { actions.push({ pair, rule: "sell", skipped: "Saldo insuficiente para cubrir un lote completo" }); continue; }
+            ready.push(first);
+          }
+          const want = shortfallEur > 0 ? have : ready.reduce((sum, l) => sum + Number(l.volume), 0);
           const fullVol = Math.floor(want * f) / f;
           // Kraken solo acepta el volumen con lot_decimals decimales (p. ej. NIGHT: 5).
           // Si el lote está apuntado con más decimales, se redondea hacia abajo y se
@@ -698,7 +711,7 @@ Deno.serve(async (req: Request) => {
               await rest("kraken_blocked_pairs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ pair, reason: `Stop de pérdidas −${stopLossPct}% (auto)`, blocked_at: new Date().toISOString() }) });
               blocked.add(pair);
             }
-            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(dustEur > 0 ? { dust_eur: Number(dustEur.toFixed(6)) } : {}), ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
+            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(dustEur > 0 ? { dust_eur: Number(dustEur.toFixed(6)) } : {}), ...(shortfallEur > 0 ? { shortfall_eur: Number(shortfallEur.toFixed(6)) } : {}), ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
             await sleep(1500);
             const s = await snapshot().catch(() => null);
             if (s) { eurBalance = s.eur; usdBalance = s.usd; }
@@ -706,7 +719,8 @@ Deno.serve(async (req: Request) => {
             const trailTxt = trailPct > 0 && peakSeen > 0 ? ` · máximo alcanzado ${fmt(peakSeen, peakSeen < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (stop dinámico −${trailPct}%)` : "";
             const stopTxt = stopCount ? `🛑 <b>STOP DE PÉRDIDAS −${stopLossPct}%</b> (${stopCount} de ${ready.length} lotes) · ${tgEsc(pair)} bloqueada 30 días\n` : "";
             const partialTxt = (partialSellPct > 0 && partialSellPct < 100 && !isStopSale) ? ` · venta parcial ${partialSellPct}% (${fmt(vol, 6)} de ${fmt(want, 6)})` : "";
-            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}${partialTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
+            const shortTxt = shortfallEur > 0 ? ` · saldo corto: faltaban ${fmt(shortfallEur)} € del lote, se vendió lo que había` : "";
+            await notify(`${stopCount ? "🔴" : "🔵"} <b>VENTA Kraken</b>\n${stopTxt}${tgEsc(pair)}: ${fmt(vol, 6)} a ${fmt(price, price < 1 ? 5 : 2)} ${m.qc === "USD" ? "$" : "€"} (+${targetSellPct}% sobre la compra)${trailTxt}${partialTxt}${shortTxt}\nCoste de los lotes: ${fmt(cost)} € · Ingreso aprox.: ${fmt(toEur(m, vol * price))} € · Beneficio aprox.: ${fmt(toEur(m, vol * price) - cost)} €${s ? saldoTxt(s) : ""}`);
           } catch (e) {
             await patch({ status: "error", note: String((e as Error).message).slice(0, 300) });
             actions.push({ pair, rule: "sell", error: String((e as Error).message) });
