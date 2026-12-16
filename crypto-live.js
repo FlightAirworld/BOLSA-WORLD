@@ -23,7 +23,7 @@
 .cl-pct{flex:0 0 76px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .cl-pct.up{color:#3ddc97}.cl-pct.down{color:#ff6b6b}
 .cl-act{flex:1 1 100%;display:flex;gap:8px}
-.cl-act button{flex:1;padding:10px 0;border-radius:10px;border:1px solid transparent;font-weight:700;letter-spacing:.04em;cursor:pointer;font-size:13px}
+.cl-act button{flex:1;min-height:44px;padding:12px 0;border-radius:10px;border:1px solid transparent;font-weight:700;letter-spacing:.04em;cursor:pointer;font-size:13px}
 .cl-buy{background:#12331f;color:#3ddc97;border-color:#1f6b43!important}
 .cl-sell{background:#3a1519;color:#ff6b6b;border-color:#7a2a31!important}
 .cl-act button:disabled{opacity:.35;cursor:not-allowed}
@@ -40,7 +40,7 @@
 .cl-card p{margin:6px 0;font-size:14px;color:#c4cee2}
 .cl-card input{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;border-radius:10px;border:1px solid #253249;background:#090d18;color:#fff;font-size:18px}
 .cl-btns{display:flex;gap:10px;margin-top:14px}
-.cl-btns button{flex:1;padding:12px 0;border-radius:10px;border:1px solid #253249;background:#162036;color:#e8eefc;font-weight:700;cursor:pointer}
+.cl-btns button{flex:1;min-height:44px;padding:12px 0;border-radius:10px;border:1px solid #253249;background:#162036;color:#e8eefc;font-weight:700;cursor:pointer}
 .cl-btns .cl-ok.buy{background:#1f6b43;border-color:#1f6b43}
 .cl-btns .cl-ok.sell{background:#a3303a;border-color:#a3303a}
 .cl-btns button:disabled{opacity:.5}

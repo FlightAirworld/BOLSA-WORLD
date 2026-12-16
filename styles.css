@@ -175,3 +175,38 @@ button,input,select{-webkit-tap-highlight-color:transparent}
   .wrap{max-width:1180px}
   .summary-card b{font-size:1.65rem}
 }
+
+/* ============================================================
+   MEJORA MÓVIL — RONDA 2 (v14)
+   Solo visual / usabilidad. No toca lógica de trading,
+   ni claves, ni funciones de Supabase.
+   ============================================================ */
+/* Texto de ayuda plegable («Cómo se lee esta tabla») */
+details.read-more{margin-top:2px}
+details.read-more summary{list-style:none;cursor:pointer;color:var(--gold);font-size:12px;font-weight:700;padding:10px 0;display:flex;align-items:center;gap:8px;-webkit-tap-highlight-color:transparent}
+details.read-more summary::-webkit-details-marker{display:none}
+details.read-more summary::before{content:"▸";transition:transform .15s}
+details.read-more[open] summary::before{transform:rotate(90deg)}
+details.read-more p{margin-top:2px}
+
+/* ---------- MÓVIL (<=700px): segunda ronda ---------- */
+@media (max-width:700px){
+  /* Cifras principales (Cartera y Saldo) más grandes y legibles */
+  .hero-summary .summary-card b{font-size:1.6rem}
+  .hero-summary .summary-card small{font-size:.68rem}
+  /* Botones de rango de la gráfica y selector de año: táctiles de verdad */
+  .range-btns button,.range-btns select{min-height:44px}
+  /* Alerta de pérdida: letra de 16px para que el iPhone no haga zoom al tocar */
+  #lossPct{font-size:16px;min-height:44px}
+  /* Barra superior más despejada: el subtítulo ya se lee en la pantalla de inicio */
+  .brand small{display:none}
+  /* Tarjetas más compactas: menos aire, más contenido por pantalla */
+  .table-wrap tbody{gap:8px}
+  .table-wrap tbody tr td{padding:8px 0}
+  /* Listas largas: el navegador solo dibuja las tarjetas visibles al bajar */
+  .table-wrap tbody tr{content-visibility:auto;contain-intrinsic-size:auto 180px}
+  /* La gráfica no se traga el desplazamiento vertical con el dedo */
+  .chart-box{touch-action:pan-y}
+  /* El resumen plegable, cómodo de tocar */
+  details.read-more summary{min-height:44px}
+}

@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="BOLSA WORLD"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 <header class="topbar"><a class="brand" href="#"><span class="brandmark">🌎</span><span>BOLSA <b>WORLD</b><small>PLATAFORMA PERSONAL DE INVERSIONES</small></span></a><div class="top-actions"><span id="connection" class="pill">Acceso privado</span><button id="signOut" class="secondary-button" hidden>Cerrar sesión</button></div></header>
@@ -42,7 +42,7 @@
 <article class="account-card"><div class="account-top"><div class="provider-icon kraken">K</div><span id="krakenPill" class="pill pending">Comprobando…</span></div><h2>Kraken</h2><p class="muted">Criptomonedas · Mercado Spot</p><p id="krakenStatus" class="account-description">Saldos desde Supabase. Las claves API nunca se exponen en el navegador.</p></article>
 </section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">VISIÓN CONJUNTA</p><h2>Cartera</h2></div><span id="portfolioPill" class="pill pending">Esperando datos</span></section>
-<section class="summary-grid" style="grid-template-columns:1fr 1fr"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div><div class="summary-card"><small>SALDO PARA COMPRAS</small><b id="krakenCash">—</b><span class="tiny muted">Euros libres en Kraken</span></div></section>
+<section class="summary-grid hero-summary" style="grid-template-columns:1fr 1fr"><div class="summary-card"><small>KRAKEN · VALOR ACTUAL</small><b id="krakenTotal">—</b><span id="krakenChange" class="tiny muted"></span></div><div class="summary-card"><small>SALDO PARA COMPRAS</small><b id="krakenCash">—</b><span class="tiny muted">Euros libres en Kraken</span></div></section>
 <section class="section-head portfolio-heading"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ganancias y pérdidas</h2></div><span id="pnlPill" class="pill pending">Calculando…</span></section>
 <section class="summary-grid">
 <div class="summary-card"><small>GANANCIA REALIZADA</small><b id="pnlGain">—</b><span id="pnlGainSub" class="tiny muted"></span></div>
@@ -54,7 +54,8 @@
 <div class="chart-box"><canvas id="equityChart" aria-label="Gráfica del valor de la cartera en euros"></canvas></div><p id="chartInfo" class="tiny muted">Cargando historial…</p></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Resultado por compra</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>SEÑAL</th><th>APLICADO</th><th>RESULTADO</th><th>ACCIÓN</th></tr></thead><tbody id="pnlRows"><tr><td colspan="11" class="muted">Cargando…</td></tr></tbody></table></div>
-<p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.<br>Señal: <span class="sig sig-g"><i></i>verde</span> ya superó el objetivo y el bot la vigila (vende al bajar el stop); <span class="sig sig-y"><i></i>amarillo</span> falta poco (3 % o menos); <span class="sig sig-r"><i></i>rojo</span> aún lejos.<br>Aplicado: veces seguidas que el precio ha estado en el stop. <span class="ball ball-r">1</span> <span class="ball ball-y">2</span> <span class="ball ball-g">3</span> a la tercera el bot vende; si el precio se recupera, vuelve a «—».<br>Debajo, el balón azul <b>7/41</b>: el primer número es la posición fija que tenía la compra al entrar (1 = la que más ganaba) y no cambia aunque suba; el segundo es el total de compras abiertas ahora, que se actualiza con cada compra o venta.</p></section>
+<details class="read-more" open><summary>Cómo se lee esta tabla</summary>
+<p class="tiny muted">Importes aproximados tras una comisión estimada del 0,4 % por operación. El resultado de una compra sin vender es «latente»: solo se realiza al venderla.<br>Señal: <span class="sig sig-g"><i></i>verde</span> ya superó el objetivo y el bot la vigila (vende al bajar el stop); <span class="sig sig-y"><i></i>amarillo</span> falta poco (3 % o menos); <span class="sig sig-r"><i></i>rojo</span> aún lejos.<br>Aplicado: veces seguidas que el precio ha estado en el stop. <span class="ball ball-r">1</span> <span class="ball ball-y">2</span> <span class="ball ball-g">3</span> a la tercera el bot vende; si el precio se recupera, vuelve a «—».<br>Debajo, el balón azul <b>7/41</b>: el primer número es la posición fija que tenía la compra al entrar (1 = la que más ganaba) y no cambia aunque suba; el segundo es el total de compras abiertas ahora, que se actualiza con cada compra o venta.</p></details></section>
 <section class="telegram-section"><div class="section-head"><div><p class="eyebrow">COMPRA AUTOMÁTICA</p><h2>Ventas cerradas</h2></div></div>
 <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>PAR</th><th>ORIGEN</th><th>INVERTIDO</th><th>ESTADO</th><th>OBJETIVO VENTA</th><th>VALOR / INGRESO</th><th>RESULTADO</th><th>GANANCIAS</th></tr></thead><tbody id="pnlSoldRows"><tr><td colspan="9" class="muted">Cargando…</td></tr></tbody></table></div>
 <p class="tiny muted">Compras ya vendidas, con su resultado real. Cuentan en «Ganancia realizada» o «Pérdida realizada».</p></section>
@@ -114,6 +115,6 @@
   <script src="transferencia.js?v=2"></script>
   <script src="momentum.js?v=1"></script>
   <script src="plegable.js?v=2"></script>
-  <script src="mobile.js?v=1"></script>
+  <script src="mobile.js?v=2"></script>
   <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
 </body></html>
