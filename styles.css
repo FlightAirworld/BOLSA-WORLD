@@ -210,3 +210,69 @@ details.read-more p{margin-top:2px}
   /* El resumen plegable, cómodo de tocar */
   details.read-more summary{min-height:44px}
 }
+
+/* ============================================================
+   LISTADO COMPACTO — Resultado por compra y Ventas cerradas
+   En móvil (<=700px) cada compra es una fila de dos líneas:
+   moneda + resultado arriba, señal + valor abajo, ordenadas
+   por % como antes. Tocar la fila despliega la tarjeta
+   completa con todos los datos y los botones COMPRA / VENDE.
+   Solo visual. No toca lógica de trading.
+   ============================================================ */
+.row-chev{display:none}
+@media (max-width:700px){
+  .table-wrap:has(#pnlRows) tbody tr:not(.open),
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;
+    align-items:center;padding:10px 12px;cursor:pointer;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td{
+    display:block;padding:0;border-bottom:0;text-align:left;font-size:14px;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td::before,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td::before{display:none}
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-fecha,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-origen,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-cost,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-estado,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-objetivo,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.hits,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.row-act,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-fecha,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-origen,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-cost,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-estado,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-objetivo,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.hits,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.row-act,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td .mm-max,
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td .mm-min,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td .mm-max,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td .mm-min{display:none}
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.asset,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.asset{
+    grid-column:1;grid-row:1;font-size:15px;font-weight:700;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.sig,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.sig{
+    grid-column:1;grid-row:2;font-size:12px;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-resultado,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-resultado{
+    grid-column:2;grid-row:1;text-align:right;font-size:16px;font-weight:800;white-space:nowrap;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td.c-valor,
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td.c-valor{
+    grid-column:2;grid-row:2;text-align:right;font-size:12px;color:var(--muted);white-space:nowrap;
+  }
+  .table-wrap:has(#pnlRows) tbody tr:not(.open) td[colspan],
+  .table-wrap:has(#pnlSoldRows) tbody tr:not(.open) td[colspan]{grid-column:1 / -1}
+  .table-wrap:has(#pnlRows) tbody tr .row-chev,
+  .table-wrap:has(#pnlSoldRows) tbody tr .row-chev{
+    display:inline;margin-left:6px;color:var(--muted);font-size:12px;
+    transition:transform .15s;
+  }
+  .table-wrap:has(#pnlRows) tbody tr.open .row-chev,
+  .table-wrap:has(#pnlSoldRows) tbody tr.open .row-chev{transform:rotate(90deg)}
+}

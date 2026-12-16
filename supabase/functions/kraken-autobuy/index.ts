@@ -645,7 +645,12 @@ Deno.serve(async (req: Request) => {
           if (!ready.length) { actions.push({ pair, rule: "sell", skipped: "Saldo insuficiente para cubrir un lote completo" }); continue; }
           const want = ready.reduce((sum, l) => sum + Number(l.volume), 0);
           const fullVol = Math.floor(want * f) / f;
-          if (!(fullVol > 0) || fullVol + 1e-12 < want) { actions.push({ pair, rule: "sell", skipped: "Volumen no ajustable a la precisión de Kraken" }); continue; }
+          // Kraken solo acepta el volumen con lot_decimals decimales (p. ej. NIGHT: 5).
+          // Si el lote está apuntado con más decimales, se redondea hacia abajo y se
+          // vende igual: el resto es polvo que vale menos de 0,01 € y no puede venderse
+          // solo (mínimo de Kraken). Solo se mantiene el bloqueo si el resto vale más.
+          const dustEur = (want - fullVol) * price;
+          if (!(fullVol > 0) || dustEur > 0.01) { actions.push({ pair, rule: "sell", skipped: "Volumen no ajustable a la precisión de Kraken" }); continue; }
           // Venta parcial: se vende partialSellPct % del volumen, empezando por los
           // lotes más antiguos; el último lote puede quedar partido (se reduce su
           // volumen y su coste y sigue abierto). Las ventas por stop son enteras.
@@ -693,7 +698,7 @@ Deno.serve(async (req: Request) => {
               await rest("kraken_blocked_pairs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ pair, reason: `Stop de pérdidas −${stopLossPct}% (auto)`, blocked_at: new Date().toISOString() }) });
               blocked.add(pair);
             }
-            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
+            actions.push({ pair, rule: "sell", volume: vol, price, result: "enviada", ...(dustEur > 0 ? { dust_eur: Number(dustEur.toFixed(6)) } : {}), ...(stopCount ? { stop_loss: true, stop_lots: stopCount } : {}) });
             await sleep(1500);
             const s = await snapshot().catch(() => null);
             if (s) { eurBalance = s.eur; usdBalance = s.usd; }
