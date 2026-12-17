@@ -690,6 +690,17 @@ Deno.serve(async (req: Request) => {
           const ins = await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: "sell", eur: toEur(m, vol * price), price, volume: vol, status: "pending" }) });
           const id = (await ins.json())?.[0]?.id;
           const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+          // Candado: igual que en las compras, el control previo puede pasarlo
+          // otra ejecución solapada; la fila "pending" ya insertada es la
+          // reclamación y gana la registrada antes (id menor).
+          if (id != null) {
+            const dupSell = await (await rest(`kraken_autobuy_log?pair=eq.${pair}&rule=eq.sell&status=in.(pending,ok)&created_at=gte.${new Date(Date.now() - SELL_GUARD_MS).toISOString()}&id=lt.${id}&select=id&limit=1`)).json();
+            if (Array.isArray(dupSell) && dupSell.length) {
+              await patch({ status: "error", note: "Venta duplicada: otra ejecución ya vende este par" });
+              actions.push({ pair, rule: "sell", skipped: "Venta duplicada (otra ejecución)" });
+              continue;
+            }
+          }
           try {
             const res = await krakenPrivate("/0/private/AddOrder", key, secret, { pair, type: "sell", ordertype: "market", volume: vol.toFixed(dec), ...(m.tok ? { asset_class: "tokenized_asset" } : {}) });
             const txid = res?.txid?.join(",") ?? null;
@@ -855,6 +866,23 @@ Deno.serve(async (req: Request) => {
           const ins = await rest("kraken_autobuy_log", { method: "POST", body: JSON.stringify({ pair, rule: a.rule, eur, price, volume: m.tok ? tokVol : (eur * 0.996) / price, status: "pending" }) });
           const id = (await ins.json())?.[0]?.id;
           const patch = (b: unknown) => rest(`kraken_autobuy_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+          // Candado contra compras dobles de ejecuciones solapadas: el control
+          // previo lee el registro antes de que la otra ejecución inserte su
+          // fila "pending", así que dos ejecuciones pueden pasarlo a la vez
+          // (WLD comprado 2 veces el 17-12-2026, ARKM 3 veces el 04-12-2026).
+          // La fila "pending" ya insertada es la reclamación: si hay otra
+          // compra por caída del mismo par registrada antes que la mía dentro
+          // de la ventana, la mía es la duplicada y no se envía la orden.
+          // Gana la insertada antes (id menor); la perdedora queda como error
+          // para que no cuente como gasto ni bloquee la recompra.
+          if (buyTrail > 0 && a.rule !== "dca" && id != null) {
+            const dup = await (await rest(`kraken_autobuy_log?pair=eq.${pair}&rule=in.(dip,dip10,dip20,dip30)&status=in.(pending,ok)&created_at=gte.${new Date(Date.now() - BUY_GUARD_MS).toISOString()}&id=lt.${id}&select=id&limit=1`)).json();
+            if (Array.isArray(dup) && dup.length) {
+              await patch({ status: "error", note: "Compra duplicada: otra ejecución ya compró este par" });
+              actions.push({ pair, rule: a.rule, skipped: "Compra duplicada (otra ejecución)" });
+              continue;
+            }
+          }
           try {
             let orderParams: Record<string, string> = { pair, type: "buy", ordertype: "market", volume: eur.toFixed(2), oflags: "viqc" };
             if (m.tok) orderParams = { pair, type: "buy", ordertype: "market", volume: tokVol.toFixed(tdec), asset_class: "tokenized_asset" };
