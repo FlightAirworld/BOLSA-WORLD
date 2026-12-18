@@ -346,7 +346,7 @@ function renderPnl() {
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
   const rowItems = botLots.map(l => {
     const cost = Number(l.eur), vol = Number(l.volume);
-    const when = new Date(l.created_at).toLocaleString("es-ES");
+    const when = new Date(l.sold ? (l.sold_at || l.created_at) : l.created_at).toLocaleString("es-ES");
     const openPairLots = botLots.filter(x => x.pair === l.pair && !x.sold);
     const pairCost = openPairLots.reduce((s, x) => s + Number(x.eur || 0), 0);
     const pairVol = openPairLots.reduce((s, x) => s + Number(x.volume || 0), 0);
@@ -371,9 +371,9 @@ function renderPnl() {
       <td class="c-resultado ${res === null ? "" : cls(res)}">${mm ? `<div class="mm-max" title="Máximo alcanzado">▲ ${signed(Math.max(mm.max, res))} (${mmPct(Math.max(mm.max, res), cost)})</div>` : ""}${res === null ? "—" : signed(res) + pct}${mm ? `<div class="mm-min" title="Mínimo alcanzado">▼ ${signed(Math.min(mm.min, res))} (${mmPct(Math.min(mm.min, res), cost)})</div>` : ""}</td>
       ${l.sold ? '<td class="row-act muted">—</td>' : `<td class="row-act"><button type="button" class="ra-buy" data-act="buy" data-pair="${esc(l.pair)}">COMPRA</button><button type="button" class="ra-sell" data-act="sell" data-pair="${esc(l.pair)}">VENDE</button></td>`}</tr>`, sold: !!l.sold, at: Date.parse(l.sold_at || l.created_at) || 0 };
   });
-  // Las que más suben arriba: abiertas y vendidas ordenadas por % de resultado (mayor ganancia primero, mayores pérdidas abajo); sin precio ("—") al final.
+  // Abiertas arriba por % de resultado (mayor ganancia primero, mayores pérdidas abajo); sin precio ("—") al final. Vendidas por fecha de venta, la última arriba.
   const openItems = rowItems.filter(r => !r.sold).sort((x, y) => (x.pct === null) - (y.pct === null) || (y.pct ?? -Infinity) - (x.pct ?? -Infinity));
-  const soldItems = rowItems.filter(r => r.sold).sort((x, y) => (y.pct ?? -Infinity) - (x.pct ?? -Infinity));
+  const soldItems = rowItems.filter(r => r.sold).sort((x, y) => y.at - x.at);
   $("pnlRows").innerHTML = openItems.length ? openItems.map(r => r.html).join("")
     : `<tr><td colspan="11" class="muted">${soldItems.length ? "No hay compras abiertas." : "Todavía no hay compras registradas."}</td></tr>`;
   const soldBody = $("pnlSoldRows");
