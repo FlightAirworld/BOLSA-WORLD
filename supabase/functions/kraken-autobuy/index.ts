@@ -15,8 +15,10 @@
 // - OBJETIVO PARA LAS GRANDES (large_cap_sell_pct, configurable; 0 = desactivado):
 //   BTC y ETH venden a ese porcentaje en vez del sell_pct general, porque se
 //   mueven despacio y el +15 % tarda meses en llegar.
-// - DCA (dca_eur, configurable; 0 = desactivado): compra periódica solo en BTC y
-//   ETH cada dca_interval_days días. Antes se aplicaba a todas las monedas líquidas.
+// - DCA (dca_eur, configurable; 0 = desactivado): compra periódica solo en ETH
+//   cada dca_interval_days días (desde el 20-12-2026; antes BTC y ETH, hasta que
+//   Tony vendió su Bitcoin y pidió parar el DCA de BTC). Antes se aplicaba a
+//   todas las monedas líquidas.
 //   No importa operaciones manuales, no compra (salvo el stop de compra si está activo) y no actualiza máximos de 30 días. Pensado para correr cada 5 minutos.
 // - Detecta VENTAS MANUALES hechas en Kraken: cierra los lotes abiertos de esa moneda (FIFO), calcula ganancia/pérdida real y avisa por Telegram.
 // - Nunca cancela ni retira. Solo llama a Balance y AddOrder (buy / sell).
@@ -769,10 +771,13 @@ Deno.serve(async (req: Request) => {
         const last = (rule: string) => Math.max(0, ...log.filter((l) => l.pair === pair && l.rule === rule).map((l) => Date.parse(l.created_at)));
 
         const todo: { rule: string; eur: number }[] = [];
-        // DCA solo en BTC y ETH: tal como estaba, la compra periódica se aplicaba a
-        // TODAS las monedas líquidas cada dca_interval_days, lo que agotaba el tope
-        // mensual en decenas de monedas pequeñas. Limitado a las dos grandes.
-        const DCA_PAIRS = new Set(["XBTEUR", "ETHEUR"]);
+        // DCA solo en ETH (desde el 20-12-2026, a petición de Tony: vendió su BTC
+        // y no quiere más compras semanales de Bitcoin; antes era BTC y ETH).
+        // La compra periódica se aplicaba a TODAS las monedas líquidas cada
+        // dca_interval_days, lo que agotaba el tope mensual en decenas de
+        // monedas pequeñas. Limitado primero a las dos grandes (v39) y ahora
+        // solo a ETH.
+        const DCA_PAIRS = new Set(["ETHEUR"]);
         if (!sellOnly && !m.tok && DCA_PAIRS.has(pair) && Number(cfg.dca_eur) > 0 && now - last("dca") >= dcaDays * day) todo.push({ rule: "dca", eur: Number(cfg.dca_eur) });
         const activeDipEur = m.tok ? (stockDipUsd / fx) : Number(cfg.dip_eur);
         const highRow = cache.get(pair);
