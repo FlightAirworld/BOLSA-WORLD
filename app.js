@@ -168,6 +168,7 @@ async function loadKraken(accessToken, silent = false) {
     total.textContent = money(d.total_eur);
     const cashEl = $("krakenCash"); if (cashEl) cashEl.textContent = money(Number((list.find(x => x.asset === "EUR") || {}).amount) || 0);
     krakenPrices = Object.fromEntries(list.filter(b => b.eur_price !== null).map(b => [b.asset, b.eur_price]));
+    krakenBalancesOk = true;
     renderPnl();
     addEquityPoint(Date.now(), Number(d.total_eur));
     const ch = $("krakenChange");
@@ -177,6 +178,7 @@ async function loadKraken(accessToken, silent = false) {
     const pp = $("portfolioPill"); if (pp) { pp.textContent = "En directo"; pp.className = "pill"; }
     krakenStamp = new Date(d.updated_at).toLocaleString("es-ES"); renderKrakenStatus();
   } catch (e) {
+    krakenBalancesOk = false;
     pill.textContent = "Error"; pill.className = "pill pending";
     status.textContent = `No se pudo leer Kraken: ${e.message || "error de conexión"}.`;
     rows.innerHTML = '<tr><td colspan="4" class="muted">Sin datos.</td></tr>';
@@ -273,6 +275,7 @@ async function loadDailySummary() {
 // ---------- Ganancias y pérdidas de la compra automática ----------
 const FEE = 0.004; // comisión estimada por operación (aprox.)
 let krakenPrices = {};   // activo -> precio en EUR (de kraken-portfolio)
+let krakenBalancesOk = false; // true cuando la última lectura de saldos de Kraken fue bien
 let botLots = null;      // compras del bot y manuales (kraken_autobuy_log)
 let abSellPct = 25;
 let abTrailPct = 0;     // stop dinámico de venta (trail_pct de la configuración del bot)
@@ -342,9 +345,13 @@ function trackMinMax(l, res, cost, vol) {
 const mmPct = (v, cost) => `${v >= 0 ? "+" : "−"}${number(Math.abs(v / cost * 100), 1)} %`;
 function renderPnl() {
   if (!botLots) return;
-  openTotal = botLots.filter(l => !l.sold).length;
+  // Lotes abiertos sin saldo en Kraken (vendidos a mano fuera del bot): si la lectura
+  // de saldos está al día y la moneda no tiene precio, es un resto vacío y no se muestra.
+  const priceOf = (l) => Number(krakenPrices[String(l.pair).replace(/EUR$/, "")]) || 0;
+  const shownLots = botLots.filter(l => l.sold || !krakenBalancesOk || priceOf(l) > 0);
+  openTotal = shownLots.filter(l => !l.sold).length;
   let gain = 0, loss = 0, nSold = 0, nLoss = 0, openCost = 0, openPnl = 0, nOpen = 0, noPrice = 0;
-  const rowItems = botLots.map(l => {
+  const rowItems = shownLots.map(l => {
     const cost = Number(l.eur), vol = Number(l.volume);
     const when = new Date(l.sold ? (l.sold_at || l.created_at) : l.created_at).toLocaleString("es-ES");
     const openPairLots = botLots.filter(x => x.pair === l.pair && !x.sold);
